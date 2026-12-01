@@ -36,7 +36,7 @@ Requirements: **Windows 11** (Windows 10 works with the floating window), the
 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which Windows 11 already ships with.
 
 ```powershell
-git clone https://github.com/<you>/AirBar.git
+git clone https://github.com/zlateskud/AirBar.git
 cd AirBar
 dotnet publish -c Release -o "$env:LOCALAPPDATA\Programs\AirBar"
 & "$env:LOCALAPPDATA\Programs\AirBar\AirBar.exe"
