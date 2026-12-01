@@ -1,0 +1,66 @@
+# AirBar
+
+A tiny internet-radio player that lives **inside the Windows 11 taskbar**.
+Switch stations, play/pause and change the volume without opening anything.
+
+It plays every station of [Radio Record](https://www.radiorecord.ru/) (117+) and [Kiss FM Moldova](https://www.kissfm.md/)
+(Kiss FM, Magic FM, Rock FM, One FM and their themed streams).
+
+<p>
+  <img src="docs/taskbar.png" alt="AirBar in the taskbar" height="48">
+</p>
+
+<p>
+  <img src="docs/player.png" alt="Player" width="372">
+  &nbsp;
+  <img src="docs/stations.png" alt="Station list" width="300">
+</p>
+
+## Features
+
+- **Lives in the taskbar.** It docks in the free space on the left of the taskbar, next to other taskbar widgets, and sizes itself to the room it has.
+- **One-click controls.** Previous, play/pause and next sit right in the taskbar.
+- **Volume from the mouse wheel.** Hover and scroll. The bottom edge of the widget is the volume level, tinted in the colour of the station that is playing.
+- **Full player on click.** It shows cover art, the track that is playing, a volume slider and every station, with search and ★ favourites. When the current station is a favourite, ◀ ▶ cycle only through favourites.
+- **Live "now playing" and cover art** from each broadcaster's own API, with ICY stream metadata as a fallback.
+- **Remembers everything:** last station, volume, favourites and window position.
+- **Keyboard shortcuts** in the player: `Space` play/pause, `←` `→` station, `↑` `↓` volume, `M` mute, type to search, `Esc` close.
+- **Tray menu** with *In taskbar* (or a free-floating window), *Start with Windows* and *Exit*. Right-click the taskbar widget opens the same menu.
+- **Media keys and the Windows media flyout** are hooked up through the Media Session API.
+- Follows the light or dark taskbar theme and is per-monitor DPI aware.
+
+## Install
+
+Requirements: **Windows 11** (Windows 10 works with the floating window), the
+[.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0) and the
+[WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which Windows 11 already ships with.
+
+```powershell
+git clone https://github.com/<you>/AirBar.git
+cd AirBar
+dotnet publish -c Release -o "$env:LOCALAPPDATA\Programs\AirBar"
+& "$env:LOCALAPPDATA\Programs\AirBar\AirBar.exe"
+```
+
+To have it start automatically, right-click the widget and choose **Start with Windows**.
+
+## How it works
+
+| Part | What it does |
+|---|---|
+| `TaskbarWidget.cs` | The mini player: a WPF `HwndSource` created as a child window of `Shell_TrayWnd`, with per-pixel transparency. It finds the free slot between other embedded widgets and the Start button, and re-attaches itself if Explorer restarts. |
+| `WidgetWindow.cs` | The full player: a borderless WPF window that hosts **WebView2**. The UI is plain HTML/CSS/JS in `wwwroot/`, and audio is played by Chromium's `<audio>` element. |
+| `NetworkBridge.cs` | Fetches what the page can't fetch itself: the Radio Record API sends no CORS headers, and ICY titles are read from the raw stream. Requests are limited to an allow-list of hosts. |
+| `wwwroot/app.js` | The station catalogue (cached for 12 h), playback with reconnect and fallback bitrates, now-playing polling, favourites and the volume curve. It pushes a compact status to the taskbar widget. |
+
+Run with `AIRBAR_DEVTOOLS=1` to enable the WebView2 DevTools.
+
+## Disclaimer
+
+AirBar is an unofficial client. It is not affiliated with or endorsed by Radio Record or Kiss FM Moldova.
+All streams, station names, logos and metadata belong to their respective owners. They are loaded at runtime from the
+broadcasters' public endpoints, and nothing is bundled or redistributed.
+
+## License
+
+[MIT](LICENSE)

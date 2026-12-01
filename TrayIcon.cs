@@ -1,0 +1,125 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace AirBar;
+
+internal sealed class TrayIcon : IDisposable
+{
+    private const string AutostartRegistryKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string AutostartValueName = "AirBar";
+    private const string LegacyAutostartValueName = "RadioWidget";
+
+    private readonly WidgetWindow widgetWindow;
+    private readonly NotifyIcon notifyIcon;
+    private readonly ToolStripMenuItem toggleVisibilityMenuEntry;
+    private readonly ToolStripMenuItem topmostMenuEntry;
+    private readonly ToolStripMenuItem autostartMenuEntry;
+
+    public TrayIcon(WidgetWindow widgetWindow)
+    {
+        this.widgetWindow = widgetWindow;
+        MigrateLegacyAutostart();
+
+        toggleVisibilityMenuEntry = new ToolStripMenuItem("Ascunde", null, (_, _) => widgetWindow.ToggleVisibility());
+        var playPauseMenuEntry = new ToolStripMenuItem("Play / Pauză", null, (_, _) => widgetWindow.SendPlayerCommand("toggle"));
+        topmostMenuEntry = new ToolStripMenuItem("Mereu deasupra", null, (_, _) => ToggleTopmost())
+        {
+            Checked = widgetWindow.Topmost,
+        };
+        autostartMenuEntry = new ToolStripMenuItem("Pornește cu Windows", null, (_, _) => ToggleAutostart())
+        {
+            Checked = IsAutostartEnabled(),
+        };
+        var taskbarModeMenuEntry = new ToolStripMenuItem("În taskbar") { Checked = widgetWindow.IsTaskbarMode };
+        taskbarModeMenuEntry.Click += (_, _) =>
+        {
+            widgetWindow.SetTaskbarMode(!widgetWindow.IsTaskbarMode);
+            taskbarModeMenuEntry.Checked = widgetWindow.IsTaskbarMode;
+        };
+        var exitMenuEntry = new ToolStripMenuItem("Ieșire", null, (_, _) => widgetWindow.ExitApplication());
+
+        var trayContextMenu = new ContextMenuStrip { ShowImageMargin = false };
+        trayContextMenu.Items.AddRange([
+            toggleVisibilityMenuEntry,
+            playPauseMenuEntry,
+            new ToolStripSeparator(),
+            taskbarModeMenuEntry,
+            topmostMenuEntry,
+            autostartMenuEntry,
+            new ToolStripSeparator(),
+            exitMenuEntry,
+        ]);
+        trayContextMenu.Opening += (_, _) =>
+        {
+            toggleVisibilityMenuEntry.Text = widgetWindow.IsVisible ? "Ascunde player-ul" : "Arată player-ul";
+            topmostMenuEntry.Enabled = !widgetWindow.IsTaskbarMode;
+        };
+        widgetWindow.ContextMenuRequested += () => trayContextMenu.Show(Cursor.Position);
+
+        notifyIcon = new NotifyIcon
+        {
+            Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application,
+            Text = "AirBar",
+            ContextMenuStrip = trayContextMenu,
+            Visible = true,
+        };
+        notifyIcon.MouseClick += (_, mouseEventArgs) =>
+        {
+            if (mouseEventArgs.Button == MouseButtons.Left)
+            {
+                widgetWindow.ToggleVisibility();
+            }
+        };
+        widgetWindow.NowPlayingChanged += nowPlayingText =>
+            notifyIcon.Text = Truncate(string.IsNullOrWhiteSpace(nowPlayingText) ? "AirBar" : nowPlayingText, 127);
+    }
+
+    private void ToggleTopmost()
+    {
+        widgetWindow.SetTopmost(!widgetWindow.Topmost);
+        topmostMenuEntry.Checked = widgetWindow.Topmost;
+    }
+
+    private void ToggleAutostart()
+    {
+        using RegistryKey runKey = Registry.CurrentUser.CreateSubKey(AutostartRegistryKey, writable: true);
+        if (IsAutostartEnabled())
+        {
+            runKey.DeleteValue(AutostartValueName, throwOnMissingValue: false);
+        }
+        else
+        {
+            runKey.SetValue(AutostartValueName, $"\"{Environment.ProcessPath}\"");
+        }
+
+        autostartMenuEntry.Checked = IsAutostartEnabled();
+    }
+
+    /// <summary>Earlier builds were called RadioWidget; carry their "start with Windows" choice over.</summary>
+    private static void MigrateLegacyAutostart()
+    {
+        using RegistryKey runKey = Registry.CurrentUser.CreateSubKey(AutostartRegistryKey, writable: true);
+        if (runKey.GetValue(LegacyAutostartValueName) is string)
+        {
+            runKey.DeleteValue(LegacyAutostartValueName, throwOnMissingValue: false);
+            runKey.SetValue(AutostartValueName, $"\"{Environment.ProcessPath}\"");
+        }
+    }
+
+    private static bool IsAutostartEnabled()
+    {
+        using RegistryKey? runKey = Registry.CurrentUser.OpenSubKey(AutostartRegistryKey);
+        return runKey?.GetValue(AutostartValueName) is string;
+    }
+
+    private static string Truncate(string text, int maximumLength) =>
+        text.Length <= maximumLength ? text : text[..(maximumLength - 1)] + "…";
+
+    public void Dispose()
+    {
+        notifyIcon.Visible = false;
+        notifyIcon.Dispose();
+    }
+}
