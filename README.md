@@ -22,7 +22,8 @@ It plays every station of [Radio Record](https://www.radiorecord.ru/) (117+) and
 - **One-click controls.** Previous, play/pause and next sit in a small capsule right in the taskbar.
 - **R | K switch.** Flip between Radio Record and Kiss FM. Each side remembers the station you last played, and ⏮ ⏭ stay within the side you are on.
 - **Volume from the mouse wheel.** Hover and scroll. A thin line along the bottom shows the level, tinted in the colour of the station that is playing.
-- **Full player on click.** It shows cover art, the track that is playing, a volume slider and every station, with search and ★ favourites. When the current station is a favourite, ◀ ▶ cycle only through favourites.
+- **Full player on click.** It shows cover art, the track that is playing, a volume slider and every station, with search and ★ favourites. When the current station is a favourite, ◀ ▶ cycle only through that side's favourites.
+- **Station colours.** The equalizer, the volume line and the active R / K take the colour of the station that is playing, kept vivid on both light and dark taskbars.
 - **Live "now playing" and cover art** from each broadcaster's own API, with ICY stream metadata as a fallback.
 - **Remembers everything:** last station, volume, favourites and window position.
 - **Keyboard shortcuts** in the player: `Space` play/pause, `←` `→` station, `↑` `↓` volume, `M` mute, type to search, `Esc` close.
@@ -45,12 +46,24 @@ dotnet publish -c Release -o "$env:LOCALAPPDATA\Programs\AirBar"
 
 To have it start automatically, right-click the widget and choose **Start with Windows**.
 
+## Using it
+
+| In the taskbar | Does |
+|---|---|
+| ⏮ ⏯ ⏭ | Previous station, play / pause, next station |
+| **R** / **K** | Switch to Radio Record / Kiss FM |
+| Scroll | Volume (the station name briefly shows the level) |
+| Middle-click | Mute |
+| Click the station name | Open the full player with all stations |
+| Right-click | Menu: *In taskbar*, *Always on top*, *Start with Windows*, *Exit* |
+| Hover | Long station names scroll; the tooltip shows the current track |
+
 ## How it works
 
 | Part | What it does |
 |---|---|
 | `TaskbarWidget.cs` | The mini player: a WPF `HwndSource` created as a child window of `Shell_TrayWnd`, with per-pixel transparency. It finds the free slot between other embedded widgets and the Start button, and re-attaches itself if Explorer restarts. |
-| `WidgetWindow.cs` | The full player: a borderless WPF window that hosts **WebView2**. The UI is plain HTML/CSS/JS in `wwwroot/`, and audio is played by Chromium's `<audio>` element. |
+| `WidgetWindow.cs` | The full player: a borderless WPF window that hosts **WebView2**. The UI is plain HTML/CSS/JS in `wwwroot/`, and audio is played by Chromium's `<audio>` element. In taskbar mode the window is parked off screen rather than hidden, because WebView2 does not start media in a page that has never been visible. |
 | `NetworkBridge.cs` | Fetches what the page can't fetch itself: the Radio Record API sends no CORS headers, and ICY titles are read from the raw stream. Requests are limited to an allow-list of hosts. |
 | `wwwroot/app.js` | The station catalogue (cached for 12 h), playback with reconnect and fallback bitrates, now-playing polling, favourites and the volume curve. It pushes a compact status to the taskbar widget. |
 
