@@ -40,7 +40,7 @@ internal sealed class TrayIcon : IDisposable
         };
         var exitMenuEntry = new ToolStripMenuItem("Exit", null, (_, _) => widgetWindow.ExitApplication());
 
-        var trayContextMenu = new ContextMenuStrip { ShowImageMargin = false };
+        var trayContextMenu = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true };
         trayContextMenu.Items.AddRange([
             toggleVisibilityMenuEntry,
             playPauseMenuEntry,
@@ -57,6 +57,8 @@ internal sealed class TrayIcon : IDisposable
         {
             toggleVisibilityMenuEntry.Text = widgetWindow.IsPlayerShown ? "Hide player" : "Show player";
             topmostMenuEntry.Enabled = !widgetWindow.IsTaskbarMode;
+            autostartMenuEntry.Checked = IsAutostartEnabled();
+            taskbarModeMenuEntry.Checked = widgetWindow.IsTaskbarMode;
         };
         widgetWindow.ContextMenuRequested += () => trayContextMenu.Show(Cursor.Position);
 
