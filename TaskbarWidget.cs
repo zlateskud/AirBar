@@ -33,6 +33,7 @@ internal sealed class TaskbarWidget : IDisposable
 {
     private const double WidgetWidthDips = 118;
     private const double MinimumWidgetWidthDips = 112;
+    private const double CompactWidgetWidthDips = 76;
     private const double SlotGapDips = 6;
     private const double StartSideGapDips = 2;
     private const double StationRowHeight = 13;
@@ -423,12 +424,20 @@ internal sealed class TaskbarWidget : IDisposable
         // The Start button has its own inner padding, so the gap on that side can be small.
         int startSideGapPixels = (int)Math.Round(StartSideGapDips * dpiScale);
         double slotWidthDips = (slotRight - slotLeft - gapPixels - startSideGapPixels) / dpiScale;
+        // The centred task list grows towards the left as apps open, so the slot changes all the time:
+        // full layout when it fits, compact layout (no R | K switch) when it is tight, the tray side only as a last resort.
         double widthDips = WidgetWidthDips;
+        bool isCompact = false;
         int leftInTaskbar;
         if (slotWidthDips >= MinimumWidgetWidthDips)
         {
-            // Shrink a little rather than jump to the tray when a neighbour widget grows.
             widthDips = Math.Min(WidgetWidthDips, Math.Floor(slotWidthDips));
+            leftInTaskbar = slotLeft + gapPixels - taskbarBounds.Left;
+        }
+        else if (slotWidthDips >= CompactWidgetWidthDips)
+        {
+            widthDips = CompactWidgetWidthDips;
+            isCompact = true;
             leftInTaskbar = slotLeft + gapPixels - taskbarBounds.Left;
         }
         else
@@ -462,6 +471,7 @@ internal sealed class TaskbarWidget : IDisposable
             lastPlacement = default;
         }
 
+        sourceSwitch.Visibility = isCompact ? Visibility.Collapsed : Visibility.Visible;
         rootGrid.Width = widthDips;
         rootGrid.Height = heightPixels / dpiScale - rootGrid.Margin.Top - rootGrid.Margin.Bottom;
         bool hasThemeChanged = ApplyTheme();

@@ -18,7 +18,7 @@ It plays every station of [Radio Record](https://www.radiorecord.ru/) (117+) and
 
 ## Features
 
-- **Lives in the taskbar.** A compact widget that docks in the free space on the left of the taskbar, next to other taskbar widgets. It moves next to the clock when there is no room.
+- **Lives in the taskbar.** A compact widget that docks in the free space on the left of the taskbar, next to other taskbar widgets. As apps open and the centred icons take more room, it switches to a compact layout (without R | K), and moves next to the clock only when even that does not fit.
 - **One-click controls.** Previous, play/pause and next sit in a small capsule right in the taskbar.
 - **R | K switch.** Flip between Radio Record and Kiss FM. Each side remembers the station you last played, and ⏮ ⏭ stay within the side you are on.
 - **Volume from the mouse wheel.** Hover and scroll. A thin line along the bottom shows the level, tinted in the colour of the station that is playing.
@@ -55,7 +55,7 @@ To have it start automatically, right-click the widget and choose **Start with W
 | Scroll | Volume (the station name briefly shows the level) |
 | Middle-click | Mute |
 | Click the station name | Open the full player with all stations |
-| Right-click | Menu: *In taskbar*, *Always on top*, *Start with Windows*, *Exit* |
+| Right-click | Menu: *Radio Record* / *Kiss FM*, *In taskbar*, *Always on top*, *Start with Windows*, *Exit* |
 | Hover | Long station names scroll; the tooltip shows the current track |
 
 ## How it works

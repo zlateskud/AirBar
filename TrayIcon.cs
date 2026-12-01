@@ -44,6 +44,8 @@ internal sealed class TrayIcon : IDisposable
         trayContextMenu.Items.AddRange([
             toggleVisibilityMenuEntry,
             playPauseMenuEntry,
+            new ToolStripMenuItem("Radio Record", null, (_, _) => widgetWindow.SendPlayerCommand("source:record")),
+            new ToolStripMenuItem("Kiss FM", null, (_, _) => widgetWindow.SendPlayerCommand("source:kiss")),
             new ToolStripSeparator(),
             taskbarModeMenuEntry,
             topmostMenuEntry,
