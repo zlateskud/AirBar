@@ -206,14 +206,26 @@ public sealed class WidgetWindow : Window
             Show();
         }
 
-        DpiScale dpiScale = VisualTreeHelper.GetDpi(this);
-        Rect workArea = GetWorkArea();
-        double anchorLeft = miniPlayerBounds.Value.Left / dpiScale.DpiScaleX;
-        double newLeft = Math.Clamp(anchorLeft, workArea.Left + 4, Math.Max(workArea.Left + 4, workArea.Right - Width - 4));
-        double newTop = workArea.Bottom - compactHeight - 10;
+        // Work in physical pixels of the monitor the mini player is on: with several monitors at different scaling,
+        // converting through this window's own (off-screen) DPI would put the popup in the wrong place or size.
+        NativeMethods.ScreenRect anchorBounds = miniPlayerBounds.Value;
+        System.Drawing.Rectangle workAreaPixels = System.Windows.Forms.Screen.FromRectangle(System.Drawing.Rectangle.FromLTRB(
+            anchorBounds.Left, anchorBounds.Top, anchorBounds.Right, anchorBounds.Bottom)).WorkingArea;
+        double targetScale = taskbarWidget.GetDpiScale();
+        int popupWidthPixels = (int)Math.Round(Width * targetScale);
+        int popupHeightPixels = (int)Math.Round(compactHeight * targetScale);
+        int edgePixels = (int)Math.Round(4 * targetScale);
+        int popupLeftPixels = Math.Clamp(anchorBounds.Left, workAreaPixels.Left + edgePixels,
+            Math.Max(workAreaPixels.Left + edgePixels, workAreaPixels.Right - popupWidthPixels - edgePixels));
+        int popupTopPixels = workAreaPixels.Bottom - popupHeightPixels - (int)Math.Round(10 * targetScale);
         isExpanded = false;
         isApplyingSize = true;
-        MoveAndResize(newLeft, newTop, Width, compactHeight);
+        // Twice: the first move may cross into a monitor with another DPI, and WPF then rescales the window.
+        for (int placementPass = 0; placementPass < 2; placementPass++)
+        {
+            NativeMethods.MoveWindowAtomically(windowHandle, popupLeftPixels, popupTopPixels, popupWidthPixels, popupHeightPixels);
+        }
+
         isApplyingSize = false;
         Activate();
         webView.Focus();

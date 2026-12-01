@@ -30,6 +30,7 @@ It plays every station of [Radio Record](https://www.radiorecord.ru/) (117+) and
 - **Keyboard shortcuts** in the player: `Space` play/pause, `←` `→` station, `↑` `↓` volume, `M` mute, type to search, `Esc` close.
 - **Tray menu** with *In taskbar* (or a free-floating window), *Start with Windows* and *Exit*. Right-click the taskbar widget opens the same menu.
 - **Media keys and the Windows media flyout** are hooked up through the Media Session API.
+- **Multiple monitors.** It goes to whichever taskbar hosts other taskbar widgets (such as a usage monitor), so the two always sit together, and to the main taskbar otherwise.
 - Follows the light or dark taskbar theme and is per-monitor DPI aware.
 
 ## Install

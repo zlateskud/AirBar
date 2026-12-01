@@ -254,6 +254,14 @@ internal sealed class TaskbarWidget : IDisposable
         return childBounds;
     }
 
+    /// <summary>Scale factor (DPI / 96) of the monitor whose taskbar hosts the mini player.</summary>
+    public double GetDpiScale()
+    {
+        IntPtr scaleSourceHandle = IsAttached ? childSource!.Handle : attachedTaskbarHandle;
+        uint monitorDpi = scaleSourceHandle != IntPtr.Zero ? NativeMethods.GetDpiForWindow(scaleSourceHandle) : 0;
+        return monitorDpi > 0 ? monitorDpi / 96.0 : 1.0;
+    }
+
     public void UpdateStatus(PlayerStatus playerStatus)
     {
         bool hasVolumeChanged = lastStatus is not null
@@ -396,7 +404,7 @@ internal sealed class TaskbarWidget : IDisposable
 
     private void Attach()
     {
-        IntPtr taskbarHandle = NativeMethods.FindTaskbar();
+        IntPtr taskbarHandle = NativeMethods.FindTaskbar(IsAttached ? childSource!.Handle : IntPtr.Zero, attachedTaskbarHandle);
         if (taskbarHandle == IntPtr.Zero)
         {
             DestroyChild();

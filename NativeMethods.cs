@@ -131,10 +131,62 @@ internal static class NativeMethods
     public static (int SlotLeft, int SlotRight) FindLeftSlot(IntPtr taskbarHandle, IntPtr ownChildHandle)
     {
         GetWindowRect(taskbarHandle, out ScreenRect taskbarBounds);
-        GetWindowThreadProcessId(taskbarHandle, out uint explorerProcessId);
+        int slotRight = FindTaskListLeft(taskbarHandle, taskbarBounds);
+        RecordNeighbourWidgets(taskbarHandle, ownChildHandle);
 
-        int slotRight = taskbarBounds.Right;
-        foreach (string shellClassName in new[] { "Start", "ReBarWindow32" })
+        // Neighbour widgets hide or step aside while a shell flyout (volume, network, calendar) is open.
+        // Keep their space reserved for as long as their window exists, so this widget doesn't jump into it and back.
+        int slotLeft = taskbarBounds.Left;
+        foreach ((IntPtr neighbourHandle, ScreenRect neighbourBounds) in LiveNeighbourWidgets(taskbarHandle))
+        {
+            if (neighbourBounds.Right <= slotRight)
+            {
+                slotLeft = Math.Max(slotLeft, neighbourBounds.Right);
+            }
+        }
+
+        return (slotLeft, slotRight);
+    }
+
+    /// <summary>
+    /// Picks the taskbar to live in. With several monitors, each has its own taskbar (Shell_TrayWnd on the primary,
+    /// Shell_SecondaryTrayWnd on the others): follow the one that hosts other apps' widgets (e.g. the usage monitor),
+    /// so the two always sit side by side; with no neighbour anywhere, use the primary taskbar.
+    /// </summary>
+    public static IntPtr FindTaskbar(IntPtr ownChildHandle, IntPtr currentTaskbarHandle)
+    {
+        var taskbarHandles = new List<IntPtr>();
+        IntPtr primaryTaskbarHandle = FindWindow("Shell_TrayWnd", null);
+        if (primaryTaskbarHandle != IntPtr.Zero)
+        {
+            taskbarHandles.Add(primaryTaskbarHandle);
+        }
+
+        IntPtr secondaryTaskbarHandle = IntPtr.Zero;
+        while ((secondaryTaskbarHandle = FindWindowEx(IntPtr.Zero, secondaryTaskbarHandle, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero)
+        {
+            taskbarHandles.Add(secondaryTaskbarHandle);
+        }
+
+        foreach (IntPtr taskbarHandle in taskbarHandles)
+        {
+            RecordNeighbourWidgets(taskbarHandle, ownChildHandle);
+        }
+
+        // Stay put while the current taskbar still has a neighbour, so a flyout or a reshuffle can't make us hop screens.
+        if (taskbarHandles.Contains(currentTaskbarHandle) && LiveNeighbourWidgets(currentTaskbarHandle).Any())
+        {
+            return currentTaskbarHandle;
+        }
+
+        IntPtr neighbourTaskbarHandle = taskbarHandles.FirstOrDefault(taskbarHandle => LiveNeighbourWidgets(taskbarHandle).Any());
+        return neighbourTaskbarHandle != IntPtr.Zero ? neighbourTaskbarHandle : primaryTaskbarHandle;
+    }
+
+    private static int FindTaskListLeft(IntPtr taskbarHandle, ScreenRect taskbarBounds)
+    {
+        int taskListLeft = taskbarBounds.Right;
+        foreach (string shellClassName in new[] { "Start", "ReBarWindow32", "WorkerW" })
         {
             IntPtr shellPartHandle = FindWindowEx(taskbarHandle, IntPtr.Zero, shellClassName, null);
             if (shellPartHandle != IntPtr.Zero
@@ -142,10 +194,18 @@ internal static class NativeMethods
                 && shellPartBounds.Width > 0
                 && shellPartBounds.Left > taskbarBounds.Left)
             {
-                slotRight = Math.Min(slotRight, shellPartBounds.Left);
+                taskListLeft = Math.Min(taskListLeft, shellPartBounds.Left);
             }
         }
 
+        return taskListLeft;
+    }
+
+    private static void RecordNeighbourWidgets(IntPtr taskbarHandle, IntPtr ownChildHandle)
+    {
+        GetWindowRect(taskbarHandle, out ScreenRect taskbarBounds);
+        GetWindowThreadProcessId(taskbarHandle, out uint explorerProcessId);
+        int taskListLeft = FindTaskListLeft(taskbarHandle, taskbarBounds);
         EnumChildWindows(taskbarHandle, (childHandle, _) =>
         {
             if (childHandle == ownChildHandle || GetParent(childHandle) != taskbarHandle || !IsWindowVisible(childHandle))
@@ -155,8 +215,9 @@ internal static class NativeMethods
 
             GetWindowThreadProcessId(childHandle, out uint childProcessId);
             if (childProcessId != explorerProcessId
+                && childProcessId != Environment.ProcessId
                 && GetWindowRect(childHandle, out ScreenRect foreignBounds)
-                && foreignBounds.Right <= slotRight
+                && foreignBounds.Right <= taskListLeft
                 && foreignBounds.Width < taskbarBounds.Width / 2)
             {
                 neighbourBoundsByHandle[childHandle] = foreignBounds;
@@ -164,22 +225,22 @@ internal static class NativeMethods
 
             return true;
         }, IntPtr.Zero);
+    }
 
-        // Neighbour widgets hide or step aside while a shell flyout (volume, network, calendar) is open.
-        // Keep their space reserved for as long as their window exists, so this widget doesn't jump into it and back.
-        int slotLeft = taskbarBounds.Left;
+    /// <summary>Remembered neighbour widgets whose window still exists inside the given taskbar.</summary>
+    private static IEnumerable<(IntPtr NeighbourHandle, ScreenRect NeighbourBounds)> LiveNeighbourWidgets(IntPtr taskbarHandle)
+    {
         foreach (IntPtr neighbourHandle in neighbourBoundsByHandle.Keys.ToArray())
         {
-            if (!IsWindow(neighbourHandle) || GetParent(neighbourHandle) != taskbarHandle)
+            if (!IsWindow(neighbourHandle))
             {
                 neighbourBoundsByHandle.Remove(neighbourHandle);
-                continue;
             }
-
-            slotLeft = Math.Max(slotLeft, neighbourBoundsByHandle[neighbourHandle].Right);
+            else if (GetParent(neighbourHandle) == taskbarHandle)
+            {
+                yield return (neighbourHandle, neighbourBoundsByHandle[neighbourHandle]);
+            }
         }
-
-        return (slotLeft, slotRight);
     }
 
     private static readonly Dictionary<IntPtr, ScreenRect> neighbourBoundsByHandle = [];
