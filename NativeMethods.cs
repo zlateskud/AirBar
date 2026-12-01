@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -83,6 +85,9 @@ internal static class NativeMethods
     private static extern bool IsWindowVisible(IntPtr windowHandle);
 
     [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr windowHandle);
+
+    [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr windowHandle, out uint processId);
 
     [DllImport("dwmapi.dll")]
@@ -141,7 +146,6 @@ internal static class NativeMethods
             }
         }
 
-        int slotLeft = taskbarBounds.Left;
         EnumChildWindows(taskbarHandle, (childHandle, _) =>
         {
             if (childHandle == ownChildHandle || GetParent(childHandle) != taskbarHandle || !IsWindowVisible(childHandle))
@@ -155,12 +159,28 @@ internal static class NativeMethods
                 && foreignBounds.Right <= slotRight
                 && foreignBounds.Width < taskbarBounds.Width / 2)
             {
-                slotLeft = Math.Max(slotLeft, foreignBounds.Right);
+                neighbourBoundsByHandle[childHandle] = foreignBounds;
             }
 
             return true;
         }, IntPtr.Zero);
 
+        // Neighbour widgets hide or step aside while a shell flyout (volume, network, calendar) is open.
+        // Keep their space reserved for as long as their window exists, so this widget doesn't jump into it and back.
+        int slotLeft = taskbarBounds.Left;
+        foreach (IntPtr neighbourHandle in neighbourBoundsByHandle.Keys.ToArray())
+        {
+            if (!IsWindow(neighbourHandle) || GetParent(neighbourHandle) != taskbarHandle)
+            {
+                neighbourBoundsByHandle.Remove(neighbourHandle);
+                continue;
+            }
+
+            slotLeft = Math.Max(slotLeft, neighbourBoundsByHandle[neighbourHandle].Right);
+        }
+
         return (slotLeft, slotRight);
     }
+
+    private static readonly Dictionary<IntPtr, ScreenRect> neighbourBoundsByHandle = [];
 }
