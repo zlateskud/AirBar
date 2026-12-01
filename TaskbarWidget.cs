@@ -116,9 +116,9 @@ internal sealed class TaskbarWidget : IDisposable
         previousGlyph = CreateGlyph(PreviousGeometry, 8);
         nextGlyph = CreateGlyph(NextGeometry, 8);
         playGlyph = CreateGlyph(PlayGeometry, 8);
-        Border previousButton = CreateTransportButton(previousGlyph, "previous", "Postul anterior", isPrimary: false);
-        playButton = CreateTransportButton(playGlyph, "toggle", "Play / Pauză", isPrimary: true);
-        Border nextButton = CreateTransportButton(nextGlyph, "next", "Postul următor", isPrimary: false);
+        Border previousButton = CreateTransportButton(previousGlyph, "previous", "Previous station", isPrimary: false);
+        playButton = CreateTransportButton(playGlyph, "toggle", "Play / Pause", isPrimary: true);
+        Border nextButton = CreateTransportButton(nextGlyph, "next", "Next station", isPrimary: false);
         var transportGrid = new Grid { Margin = new Thickness(-3, 0, -3, 0) };
         Border[] transportButtons = [previousButton, playButton, nextButton];
         for (int buttonIndex = 0; buttonIndex < transportButtons.Length; buttonIndex++)
@@ -267,7 +267,7 @@ internal sealed class TaskbarWidget : IDisposable
         string stationLabel = playerStatus is null
             ? "AirBar"
             : isVolumeFlashing
-                ? (playerStatus.IsMuted ? "Volum · mut" : $"Volum · {playerStatus.VolumePercent}%")
+                ? (playerStatus.IsMuted ? "Volume · muted" : $"Volume · {playerStatus.VolumePercent}%")
                 : playerStatus.StationTitle;
         if (stationText.Text != stationLabel)
         {
@@ -283,8 +283,8 @@ internal sealed class TaskbarWidget : IDisposable
         string trackLabel = playerStatus is null || string.IsNullOrEmpty(playerStatus.TrackLabel) ? "Live" : playerStatus.TrackLabel;
         rootGrid.ToolTip = playerStatus is null
             ? "AirBar"
-            : $"{playerStatus.StationTitle}\n{trackLabel}\nVolum {(playerStatus.IsMuted ? "mut" : playerStatus.VolumePercent + "%")}\n\n"
-              + "Rotița: volum · Click: lista de posturi · Click dreapta: meniu";
+            : $"{playerStatus.StationTitle}\n{trackLabel}\nVolume {(playerStatus.IsMuted ? "muted" : playerStatus.VolumePercent + "%")}\n\n"
+              + "Scroll: volume · Click: stations · Right-click: menu";
 
         bool isActive = playerStatus is not null && (playerStatus.IsPlaying || playerStatus.IsLoading);
         playGlyph.Data = isActive ? PauseGeometry : PlayGeometry;

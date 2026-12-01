@@ -3,7 +3,7 @@
 const BAR_HEIGHT = 84;
 const PANEL_HEIGHT = 400;
 const STATE_STORAGE_KEY = 'radio-widget-state-v1';
-const CATALOG_STORAGE_KEY = 'radio-widget-catalog-v3';
+const CATALOG_STORAGE_KEY = 'radio-widget-catalog-v5';
 const CATALOG_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 const NOW_PLAYING_INTERVAL_MS = 20000;
 const RECORD_STATIONS_URL = 'https://www.radiorecord.ru/api/stations/';
@@ -12,6 +12,7 @@ const KISS_STREAMS_URL = 'https://api.kissfm.md/api/v2/streams';
 const KISS_NOW_PLAYING_URL = 'https://api.kissfm.md/api/v2/now-playing';
 const DEFAULT_STATION_KEY = 'kiss:1';
 const VOLUME_STEP = 0.04;
+const GENRE_ACRONYMS = new Set(['EDM', 'DNB', "D'N'B", 'UK', 'R&B', 'RNB', 'IDM', 'EBM', 'MC', 'DJ']);
 
 const hostBridge = window.chrome && window.chrome.webview ? window.chrome.webview : null;
 
@@ -202,13 +203,19 @@ function hueFromText(text) {
 function normalizeRecordStation(recordStation) {
   const hue = hueFromText(recordStation.prefix || recordStation.title);
   const genreNames = (recordStation.genre || []).map((genreEntry) => genreEntry.name).filter(Boolean);
+  // Genres are mostly Latin ("HOUSE", "D'N'B"); a few are Russian tags, which only feed search.
+  const englishGenreNames = genreNames
+    .filter((genreName) => /^[ -~]+$/.test(genreName))
+    .map((genreName) => (GENRE_ACRONYMS.has(genreName.toUpperCase())
+      ? genreName.toUpperCase()
+      : genreName.charAt(0).toUpperCase() + genreName.slice(1).toLowerCase()));
   const streamUrls = [recordStation.stream_320, recordStation.stream_128, recordStation.stream_64].filter(Boolean);
   return {
     key: `record:${recordStation.id}`,
     source: 'record',
     id: recordStation.id,
     title: recordStation.title,
-    subtitle: recordStation.tooltip || genreNames.join(' · ') || 'Radio Record',
+    subtitle: englishGenreNames.join(' · ') || 'Radio Record',
     searchText: `${recordStation.title} ${recordStation.tooltip || ''} ${genreNames.join(' ')}`.toLowerCase(),
     streamUrls,
     logoUrl: recordStation.icon_fill_white || '',
@@ -292,7 +299,7 @@ async function loadCatalog() {
     writeStoredJson(CATALOG_STORAGE_KEY, { savedAt: Date.now(), stations: stationsBySource });
     if (!currentStation) restoreStation();
   } catch {
-    if (!currentStation) showTrackText('Nu pot încărca posturile. Reîncerc…', true);
+    if (!currentStation) showTrackText('Couldn’t load stations. Retrying…', true);
     setTimeout(loadCatalog, 15000);
   }
 }
@@ -491,7 +498,7 @@ function handleStreamFailure() {
   streamUrlIndex += 1;
   if (streamFailureCount > 6) {
     stopPlayback();
-    showTrackText('Stream indisponibil — apasă play ca să reîncerci', true);
+    showTrackText('Stream unavailable — press play to retry', true);
     return;
   }
   setPlaybackStatus('loading');
@@ -650,16 +657,16 @@ function renderStationRows() {
         <div class="row-title">${escapeHtml(station.title)}</div>
         <div class="row-subtitle">${escapeHtml(station.subtitle)}</div>
       </div>
-      <button class="row-star${isFavorite ? ' is-favorite' : ''}" title="${isFavorite ? 'Scoate din favorite' : 'Adaugă la favorite'}">${STAR_ICON}</button>
+      <button class="row-star${isFavorite ? ' is-favorite' : ''}" title="${isFavorite ? 'Remove from favourites' : 'Add to favourites'}">${STAR_ICON}</button>
     </li>`;
   }).join('');
 
   keyboardRowIndex = -1;
   let emptyText = '';
   if (!visibleStations.length) {
-    if (ui.searchInput.value.trim()) emptyText = 'Niciun post găsit.';
-    else if (playerState.activeTab === 'favorites') emptyText = 'Apasă ☆ lângă un post ca să-l ai aici.<br>Butoanele ◀ ▶ trec apoi doar prin favorite.';
-    else emptyText = 'Se încarcă posturile…';
+    if (ui.searchInput.value.trim()) emptyText = 'No stations found.';
+    else if (playerState.activeTab === 'favorites') emptyText = 'Tap ☆ next to a station to keep it here.<br>◀ ▶ then cycle through favourites only.';
+    else emptyText = 'Loading stations…';
   }
   ui.emptyNote.innerHTML = emptyText;
   ui.emptyNote.classList.toggle('is-visible', Boolean(emptyText));

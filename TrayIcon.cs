@@ -22,23 +22,23 @@ internal sealed class TrayIcon : IDisposable
         this.widgetWindow = widgetWindow;
         MigrateLegacyAutostart();
 
-        toggleVisibilityMenuEntry = new ToolStripMenuItem("Ascunde", null, (_, _) => widgetWindow.ToggleVisibility());
-        var playPauseMenuEntry = new ToolStripMenuItem("Play / Pauză", null, (_, _) => widgetWindow.SendPlayerCommand("toggle"));
-        topmostMenuEntry = new ToolStripMenuItem("Mereu deasupra", null, (_, _) => ToggleTopmost())
+        toggleVisibilityMenuEntry = new ToolStripMenuItem("Hide player", null, (_, _) => widgetWindow.ToggleVisibility());
+        var playPauseMenuEntry = new ToolStripMenuItem("Play / Pause", null, (_, _) => widgetWindow.SendPlayerCommand("toggle"));
+        topmostMenuEntry = new ToolStripMenuItem("Always on top", null, (_, _) => ToggleTopmost())
         {
             Checked = widgetWindow.Topmost,
         };
-        autostartMenuEntry = new ToolStripMenuItem("Pornește cu Windows", null, (_, _) => ToggleAutostart())
+        autostartMenuEntry = new ToolStripMenuItem("Start with Windows", null, (_, _) => ToggleAutostart())
         {
             Checked = IsAutostartEnabled(),
         };
-        var taskbarModeMenuEntry = new ToolStripMenuItem("În taskbar") { Checked = widgetWindow.IsTaskbarMode };
+        var taskbarModeMenuEntry = new ToolStripMenuItem("In taskbar") { Checked = widgetWindow.IsTaskbarMode };
         taskbarModeMenuEntry.Click += (_, _) =>
         {
             widgetWindow.SetTaskbarMode(!widgetWindow.IsTaskbarMode);
             taskbarModeMenuEntry.Checked = widgetWindow.IsTaskbarMode;
         };
-        var exitMenuEntry = new ToolStripMenuItem("Ieșire", null, (_, _) => widgetWindow.ExitApplication());
+        var exitMenuEntry = new ToolStripMenuItem("Exit", null, (_, _) => widgetWindow.ExitApplication());
 
         var trayContextMenu = new ContextMenuStrip { ShowImageMargin = false };
         trayContextMenu.Items.AddRange([
@@ -53,7 +53,7 @@ internal sealed class TrayIcon : IDisposable
         ]);
         trayContextMenu.Opening += (_, _) =>
         {
-            toggleVisibilityMenuEntry.Text = widgetWindow.IsVisible ? "Ascunde player-ul" : "Arată player-ul";
+            toggleVisibilityMenuEntry.Text = widgetWindow.IsVisible ? "Hide player" : "Show player";
             topmostMenuEntry.Enabled = !widgetWindow.IsTaskbarMode;
         };
         widgetWindow.ContextMenuRequested += () => trayContextMenu.Show(Cursor.Position);
