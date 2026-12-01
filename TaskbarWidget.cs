@@ -32,7 +32,9 @@ internal sealed record PlayerStatus(
 internal sealed class TaskbarWidget : IDisposable
 {
     private const double WidgetWidthDips = 118;
+    private const double MinimumWidgetWidthDips = 112;
     private const double SlotGapDips = 6;
+    private const double StartSideGapDips = 2;
     private const double StationRowHeight = 13;
     private const double ControlRowHeight = 17;
     private const double CardCornerRadius = 8;
@@ -418,11 +420,15 @@ internal sealed class TaskbarWidget : IDisposable
 
         // Preferred spot: the free slot on the left, right after other embedded widgets (e.g. the usage monitor).
         (int slotLeft, int slotRight) = NativeMethods.FindLeftSlot(taskbarHandle, IsAttached ? childSource!.Handle : IntPtr.Zero);
-        double slotWidthDips = (slotRight - slotLeft - 2 * gapPixels) / dpiScale;
-        const double widthDips = WidgetWidthDips;
+        // The Start button has its own inner padding, so the gap on that side can be small.
+        int startSideGapPixels = (int)Math.Round(StartSideGapDips * dpiScale);
+        double slotWidthDips = (slotRight - slotLeft - gapPixels - startSideGapPixels) / dpiScale;
+        double widthDips = WidgetWidthDips;
         int leftInTaskbar;
-        if (slotWidthDips >= widthDips)
+        if (slotWidthDips >= MinimumWidgetWidthDips)
         {
+            // Shrink a little rather than jump to the tray when a neighbour widget grows.
+            widthDips = Math.Min(WidgetWidthDips, Math.Floor(slotWidthDips));
             leftInTaskbar = slotLeft + gapPixels - taskbarBounds.Left;
         }
         else
