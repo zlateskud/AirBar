@@ -7,14 +7,15 @@ It plays every station of [Radio Record](https://www.radiorecord.ru/) (117+) and
 (Kiss FM, Magic FM, Rock FM, One FM and their themed streams).
 
 <p>
-  <img src="docs/taskbar.png" alt="AirBar in the taskbar" height="48">
+  <img src="docs/airbar-taskbar.png" alt="AirBar in the taskbar" height="60">
 </p>
 
-<p>
-  <img src="docs/player.png" alt="Player" width="372">
-  &nbsp;
-  <img src="docs/stations.png" alt="Station list" width="300">
-</p>
+<table>
+  <tr>
+    <td valign="top"><img src="docs/airbar-player.png" alt="Player" width="372"></td>
+    <td valign="top"><img src="docs/airbar-stations.png" alt="Station list" width="300"></td>
+  </tr>
+</table>
 
 ## Features
 
