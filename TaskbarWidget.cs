@@ -521,24 +521,56 @@ internal sealed class TaskbarWidget : IDisposable
             return PrimaryColor();
         }
 
-        double luminance = (0.2126 * stationColor.R + 0.7152 * stationColor.G + 0.0722 * stationColor.B) / 255;
-        if (!isLightTheme && luminance < 0.55)
-        {
-            return Blend(stationColor, Colors.White, Math.Min(0.6, 0.55 - luminance + 0.25));
-        }
-
-        if (isLightTheme && luminance > 0.5)
-        {
-            return Blend(stationColor, Colors.Black, Math.Min(0.5, luminance - 0.5 + 0.15));
-        }
-
-        return stationColor;
+        // Adjust lightness in HSL and keep (or lift) saturation, so the colour stays vivid.
+        // Mixing with white instead washed every station out to a pale grey-pink.
+        (double hue, double saturation, double lightness) = ToHsl(stationColor);
+        bool isChromatic = saturation > 0.15;
+        double vividSaturation = isChromatic ? Math.Max(saturation, 0.62) : saturation;
+        double readableLightness = isLightTheme ? Math.Clamp(lightness, 0.30, 0.45) : Math.Clamp(lightness, 0.64, 0.76);
+        return FromHsl(hue, vividSaturation, readableLightness);
     }
 
-    private static Color Blend(Color baseColor, Color mixColor, double mixAmount) => Color.FromRgb(
-        (byte)(baseColor.R + (mixColor.R - baseColor.R) * mixAmount),
-        (byte)(baseColor.G + (mixColor.G - baseColor.G) * mixAmount),
-        (byte)(baseColor.B + (mixColor.B - baseColor.B) * mixAmount));
+    private static (double Hue, double Saturation, double Lightness) ToHsl(Color sourceColor)
+    {
+        double red = sourceColor.R / 255.0;
+        double green = sourceColor.G / 255.0;
+        double blue = sourceColor.B / 255.0;
+        double maximum = Math.Max(red, Math.Max(green, blue));
+        double minimum = Math.Min(red, Math.Min(green, blue));
+        double lightness = (maximum + minimum) / 2;
+        double chroma = maximum - minimum;
+        if (chroma < 1e-6)
+        {
+            return (0, 0, lightness);
+        }
+
+        double saturation = chroma / (1 - Math.Abs(2 * lightness - 1));
+        double hue = maximum == red ? (green - blue) / chroma % 6
+            : maximum == green ? (blue - red) / chroma + 2
+            : (red - green) / chroma + 4;
+        hue = (hue * 60 + 360) % 360;
+        return (hue, saturation, lightness);
+    }
+
+    private static Color FromHsl(double hue, double saturation, double lightness)
+    {
+        double chroma = (1 - Math.Abs(2 * lightness - 1)) * saturation;
+        double secondary = chroma * (1 - Math.Abs(hue / 60 % 2 - 1));
+        double offset = lightness - chroma / 2;
+        (double red, double green, double blue) = hue switch
+        {
+            < 60 => (chroma, secondary, 0.0),
+            < 120 => (secondary, chroma, 0.0),
+            < 180 => (0.0, chroma, secondary),
+            < 240 => (0.0, secondary, chroma),
+            < 300 => (secondary, 0.0, chroma),
+            _ => (chroma, 0.0, secondary),
+        };
+        return Color.FromRgb(
+            (byte)Math.Round((red + offset) * 255),
+            (byte)Math.Round((green + offset) * 255),
+            (byte)Math.Round((blue + offset) * 255));
+    }
 
     private Border CreateCapsuleButton(Path glyph, string command, string tooltipText)
     {

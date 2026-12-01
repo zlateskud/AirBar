@@ -3,7 +3,7 @@
 const BAR_HEIGHT = 84;
 const PANEL_HEIGHT = 400;
 const STATE_STORAGE_KEY = 'radio-widget-state-v1';
-const CATALOG_STORAGE_KEY = 'radio-widget-catalog-v5';
+const CATALOG_STORAGE_KEY = 'radio-widget-catalog-v6';
 const CATALOG_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 const NOW_PLAYING_INTERVAL_MS = 20000;
 const RECORD_STATIONS_URL = 'https://www.radiorecord.ru/api/stations/';
@@ -235,7 +235,7 @@ function normalizeRecordStation(recordStation) {
     logoIsArtwork: false,
     tileColor: recordStation.bg_color || `linear-gradient(135deg, hsl(${hue} 72% 52%), hsl(${(hue + 40) % 360} 70% 34%))`,
     accentColor: `hsl(${hue} 85% 62%)`,
-    accentHex: hslToHex(hue, 72, 46),
+    accentHex: hslToHex(hue, 76, 68),
   };
 }
 
