@@ -53,7 +53,7 @@ internal sealed class TrayIcon : IDisposable
         ]);
         trayContextMenu.Opening += (_, _) =>
         {
-            toggleVisibilityMenuEntry.Text = widgetWindow.IsVisible ? "Hide player" : "Show player";
+            toggleVisibilityMenuEntry.Text = widgetWindow.IsPlayerShown ? "Hide player" : "Show player";
             topmostMenuEntry.Enabled = !widgetWindow.IsTaskbarMode;
         };
         widgetWindow.ContextMenuRequested += () => trayContextMenu.Show(Cursor.Position);

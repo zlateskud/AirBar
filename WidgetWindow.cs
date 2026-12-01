@@ -33,6 +33,7 @@ public sealed class WidgetWindow : Window
     private bool isTaskbarMode;
     private DateTime lastAutoHideUtc = DateTime.MinValue;
     private DateTime lastShownAboveTaskbarUtc = DateTime.MinValue;
+    private bool isPopupShown;
 
     public event Action<string>? NowPlayingChanged;
     public event Action? ContextMenuRequested;
@@ -47,6 +48,7 @@ public sealed class WidgetWindow : Window
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
+        ShowActivated = false;
         Background = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x18));
         WindowStartupLocation = WindowStartupLocation.Manual;
         Content = webView;
@@ -78,17 +80,17 @@ public sealed class WidgetWindow : Window
             await InitializeWebViewAsync();
             if (isTaskbarMode)
             {
-                Hide();
+                ConcealPopup();
                 taskbarWidget.Start();
             }
         };
         Deactivated += (_, _) =>
         {
             // The taskbar grabs activation back right after a click on the mini player; ignore that bounce.
-            if (isTaskbarMode && IsVisible && (DateTime.UtcNow - lastShownAboveTaskbarUtc).TotalMilliseconds > 800)
+            if (isTaskbarMode && isPopupShown && (DateTime.UtcNow - lastShownAboveTaskbarUtc).TotalMilliseconds > 800)
             {
                 lastAutoHideUtc = DateTime.UtcNow;
-                Hide();
+                ConcealPopup();
             }
         };
         LocationChanged += (_, _) =>
@@ -105,8 +107,8 @@ public sealed class WidgetWindow : Window
         isTaskbarMode = shouldEmbedInTaskbar;
         if (isTaskbarMode)
         {
-            Hide();
             Topmost = true;
+            ConcealPopup();
             taskbarWidget.Start();
         }
         else
@@ -155,11 +157,31 @@ public sealed class WidgetWindow : Window
         Application.Current.Shutdown();
     }
 
+    /// <summary>Whether the full player is on screen (in taskbar mode it is parked off screen, never hidden).</summary>
+    public bool IsPlayerShown => isTaskbarMode ? isPopupShown : IsVisible;
+
+    /// <summary>
+    /// Taskbar mode parks the player off screen instead of hiding it: a WebView2 page that has never been
+    /// visible does not start media, so a hidden player would show "playing" while staying silent.
+    /// </summary>
+    private void ConcealPopup()
+    {
+        isPopupShown = false;
+        if (!IsVisible)
+        {
+            Show();
+        }
+
+        isApplyingSize = true;
+        MoveAndResize(OffScreen, OffScreen, Width, Height);
+        isApplyingSize = false;
+    }
+
     private void ToggleAboveTaskbarWidget()
     {
-        if (IsVisible)
+        if (isPopupShown)
         {
-            Hide();
+            ConcealPopup();
             return;
         }
 
@@ -178,7 +200,12 @@ public sealed class WidgetWindow : Window
 
         PostToPage(new { type = "command", command = "collapse" });
         lastShownAboveTaskbarUtc = DateTime.UtcNow;
-        Show();
+        isPopupShown = true;
+        if (!IsVisible)
+        {
+            Show();
+        }
+
         DpiScale dpiScale = VisualTreeHelper.GetDpi(this);
         Rect workArea = GetWorkArea();
         double anchorLeft = miniPlayerBounds.Value.Left / dpiScale.DpiScaleX;
@@ -207,7 +234,10 @@ public sealed class WidgetWindow : Window
     private async Task InitializeWebViewAsync()
     {
         Directory.CreateDirectory(AppDataFolder);
-        var environmentOptions = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
+        // AirBar is a background player: let it start and keep audio while its window is off screen.
+        var environmentOptions = new CoreWebView2EnvironmentOptions(
+            "--autoplay-policy=no-user-gesture-required --disable-background-media-suspend "
+            + "--disable-renderer-backgrounding --disable-background-timer-throttling --disable-backgrounding-occluded-windows");
         CoreWebView2Environment webViewEnvironment = await CoreWebView2Environment.CreateAsync(
             browserExecutableFolder: null,
             userDataFolder: Path.Combine(AppDataFolder, "WebView2"),
@@ -254,7 +284,15 @@ public sealed class WidgetWindow : Window
                     : $"{playerStatus.StationTitle} · {playerStatus.TrackLabel}");
                 break;
             case "hide":
-                Hide();
+                if (isTaskbarMode)
+                {
+                    ConcealPopup();
+                }
+                else
+                {
+                    Hide();
+                }
+
                 break;
             case "fetch":
                 await RelayFetchAsync(messageRoot);
@@ -319,7 +357,7 @@ public sealed class WidgetWindow : Window
 
             isExpanded = shouldExpand;
             double newTop = isExpanded && isGrowingUp ? barTop + compactHeight - requestedHeight : barTop;
-            if (IsVisible)
+            if (IsVisible && (!isTaskbarMode || isPopupShown))
             {
                 newTop = Math.Clamp(newTop, workArea.Top, Math.Max(workArea.Top, workArea.Bottom - requestedHeight));
             }
