@@ -575,7 +575,8 @@ if ('mediaSession' in navigator) {
 function applyVolume() {
   const volumeLevel = playerState.volumeLevel;
   ui.radioAudio.muted = playerState.isMuted;
-  ui.radioAudio.volume = volumeLevel * volumeLevel;
+  // Gentle perceptual curve: a squared curve made 10–15 % practically silent.
+  ui.radioAudio.volume = Math.pow(volumeLevel, 1.5);
   const shownLevel = playerState.isMuted ? 0 : volumeLevel;
   ui.volumeFill.style.width = `${shownLevel * 100}%`;
   ui.volumeValue.textContent = String(Math.round(shownLevel * 100));

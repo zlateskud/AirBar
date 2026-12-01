@@ -30,13 +30,13 @@ internal sealed record PlayerStatus(
 /// </summary>
 internal sealed class TaskbarWidget : IDisposable
 {
-    private const double MaximumWidthDips = 150;
-    private const double MinimumWidthDips = 92;
+    private const double WidgetWidthDips = 116;
     private const double SlotGapDips = 6;
-    private const double StationRowHeight = 15;
-    private const double ButtonRowHeight = 20;
-    private const double FrameCornerRadius = 6;
+    private const double StationRowHeight = 14;
+    private const double ButtonRowHeight = 18;
+    private const double FrameCornerRadius = 8;
     private const double VolumeLineThickness = 2;
+    private const double VolumeRailInset = 9;
     private const double MarqueeSpeedDipsPerSecond = 28;
 
     private static readonly Geometry PlayGeometry = Geometry.Parse("M1.5,0 L9.5,5 L1.5,10 Z");
@@ -55,6 +55,7 @@ internal sealed class TaskbarWidget : IDisposable
     private readonly Path nextGlyph;
     private readonly Border playButton;
     private readonly Border volumeLine;
+    private readonly Border volumeRail;
     private readonly DispatcherTimer placementTimer;
     private readonly DispatcherTimer equalizerTimer;
     private readonly DispatcherTimer volumeFlashTimer;
@@ -119,14 +120,13 @@ internal sealed class TaskbarWidget : IDisposable
         Border previousButton = CreateTransportButton(previousGlyph, "previous", "Previous station", isPrimary: false);
         playButton = CreateTransportButton(playGlyph, "toggle", "Play / Pause", isPrimary: true);
         Border nextButton = CreateTransportButton(nextGlyph, "next", "Next station", isPrimary: false);
-        var transportGrid = new Grid { Margin = new Thickness(-3, 0, -3, 0) };
-        Border[] transportButtons = [previousButton, playButton, nextButton];
-        for (int buttonIndex = 0; buttonIndex < transportButtons.Length; buttonIndex++)
+        // A tight, centred group: the buttons never drift apart, whatever the widget width.
+        var transportGrid = new StackPanel
         {
-            transportGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            transportGrid.Children.Add(transportButtons[buttonIndex]);
-            Grid.SetColumn(transportButtons[buttonIndex], buttonIndex);
-        }
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Children = { previousButton, playButton, nextButton },
+        };
 
         var rowsGrid = new Grid { VerticalAlignment = VerticalAlignment.Center };
         rowsGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(StationRowHeight) });
@@ -135,38 +135,43 @@ internal sealed class TaskbarWidget : IDisposable
         rowsGrid.Children.Add(transportGrid);
         Grid.SetRow(transportGrid, 1);
 
-        // The frame; its bottom edge is overdrawn by the volume line.
+        // A Windows 11-style card: a soft fill and a hairline stroke instead of a hard outline.
+        rowsGrid.VerticalAlignment = VerticalAlignment.Top;
         frame = new Border
         {
-            // Alpha 1 instead of 0: fully transparent pixels of a layered window let clicks fall through.
-            Background = IdleBrush(),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(FrameCornerRadius),
-            Padding = new Thickness(7, 0, 7, 0),
+            Padding = new Thickness(8, 2, 8, 0),
             Child = rowsGrid,
         };
+
+        // Volume: a faint rail inside the bottom edge of the card, filled in the station colour.
         volumeLine = new Border
         {
             Height = VolumeLineThickness,
             CornerRadius = new CornerRadius(VolumeLineThickness / 2),
             HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(FrameCornerRadius, 0, 0, 0),
-            IsHitTestVisible = false,
         };
-        rootGrid = new Grid { Margin = new Thickness(0, 5, 0, 5), Children = { frame, volumeLine } };
-        rootGrid.SizeChanged += (_, _) => RenderVolume();
+        volumeRail = new Border
+        {
+            Height = VolumeLineThickness,
+            CornerRadius = new CornerRadius(VolumeLineThickness / 2),
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(VolumeRailInset, 0, VolumeRailInset, 4),
+            IsHitTestVisible = false,
+            Child = volumeLine,
+        };
+        volumeRail.SizeChanged += (_, _) => RenderVolume();
+        rootGrid = new Grid { Margin = new Thickness(0, 4, 0, 4), Children = { frame, volumeRail } };
 
         rootGrid.MouseEnter += (_, _) =>
         {
-            frame.Background = HoverBrush(0x0E);
-            frame.BorderBrush = HoverBrush(0x44);
+            ApplyCardBrushes(isHovered: true);
             StartMarquee();
         };
         rootGrid.MouseLeave += (_, _) =>
         {
-            frame.Background = IdleBrush();
-            frame.BorderBrush = HoverBrush(0x22);
+            ApplyCardBrushes(isHovered: false);
             ResetMarquee();
         };
         rootGrid.MouseLeftButtonUp += (_, _) => ToggleRequested?.Invoke();
@@ -319,8 +324,7 @@ internal sealed class TaskbarWidget : IDisposable
         PlayerStatus? playerStatus = lastStatus;
         bool isMuted = playerStatus?.IsMuted ?? false;
         int volumePercent = isMuted ? 0 : playerStatus?.VolumePercent ?? 0;
-        double usableWidth = Math.Max(0, rootGrid.ActualWidth - 2 * FrameCornerRadius);
-        volumeLine.Width = usableWidth * volumePercent / 100.0;
+        volumeLine.Width = Math.Max(0, volumeRail.ActualWidth * volumePercent / 100.0);
         volumeLine.Visibility = volumePercent > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -383,17 +387,15 @@ internal sealed class TaskbarWidget : IDisposable
         // Preferred spot: the free slot on the left, right after other embedded widgets (e.g. the usage monitor).
         (int slotLeft, int slotRight) = NativeMethods.FindLeftSlot(taskbarHandle, IsAttached ? childSource!.Handle : IntPtr.Zero);
         double slotWidthDips = (slotRight - slotLeft - 2 * gapPixels) / dpiScale;
-        double widthDips;
+        const double widthDips = WidgetWidthDips;
         int leftInTaskbar;
-        if (slotWidthDips >= MinimumWidthDips)
+        if (slotWidthDips >= widthDips)
         {
-            widthDips = Math.Min(slotWidthDips, MaximumWidthDips);
             leftInTaskbar = slotLeft + gapPixels - taskbarBounds.Left;
         }
         else
         {
             // No room on the left: fall back to just left of the notification area.
-            widthDips = MaximumWidthDips;
             int trayLeft = NativeMethods.FindTrayLeft(taskbarHandle) ?? taskbarBounds.Right - (int)Math.Round(320 * dpiScale);
             leftInTaskbar = trayLeft - taskbarBounds.Left - (int)Math.Round(widthDips * dpiScale) - gapPixels;
         }
@@ -459,7 +461,8 @@ internal sealed class TaskbarWidget : IDisposable
         var secondaryBrush = new SolidColorBrush(SecondaryColor());
         previousGlyph.Fill = secondaryBrush;
         nextGlyph.Fill = secondaryBrush;
-        frame.BorderBrush = HoverBrush(rootGrid.IsMouseOver ? (byte)0x44 : (byte)0x22);
+        volumeRail.Background = HoverBrush(isLightTheme ? (byte)0x1A : (byte)0x1E);
+        ApplyCardBrushes(rootGrid.IsMouseOver);
         RenderStatus();
         return true;
     }
@@ -504,9 +507,9 @@ internal sealed class TaskbarWidget : IDisposable
     {
         var transportButton = new Border
         {
-            Width = isPrimary ? ButtonRowHeight : double.NaN,
+            Width = isPrimary ? ButtonRowHeight : 26,
             Height = ButtonRowHeight,
-            Margin = new Thickness(1, 0, 1, 0),
+            Margin = new Thickness(isPrimary ? 3 : 0, 0, isPrimary ? 3 : 0, 0),
             CornerRadius = new CornerRadius(isPrimary ? ButtonRowHeight / 2 : 4),
             Background = Brushes.Transparent,
             Child = glyph,
@@ -541,10 +544,14 @@ internal sealed class TaskbarWidget : IDisposable
         return transportButton;
     }
 
+    private void ApplyCardBrushes(bool isHovered)
+    {
+        frame.Background = HoverBrush(isHovered ? (byte)0x18 : (byte)0x0D);
+        frame.BorderBrush = HoverBrush(isHovered ? (byte)0x26 : (byte)0x14);
+    }
+
     private Brush HoverBrush(byte alpha) =>
         new SolidColorBrush(isLightTheme ? Color.FromArgb(alpha, 0, 0, 0) : Color.FromArgb(alpha, 255, 255, 255));
-
-    private static Brush IdleBrush() => new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
 
     private static Path CreateGlyph(Geometry glyphGeometry, double size) => new()
     {
