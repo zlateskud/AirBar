@@ -265,6 +265,7 @@ public sealed class WidgetWindow : Window
     private static PlayerStatus ReadPlayerStatus(JsonElement messageRoot) => new(
         StationTitle: messageRoot.GetProperty("stationTitle").GetString() ?? string.Empty,
         TrackLabel: messageRoot.GetProperty("trackLabel").GetString() ?? string.Empty,
+        Source: messageRoot.GetProperty("source").GetString() ?? string.Empty,
         IsPlaying: messageRoot.GetProperty("isPlaying").GetBoolean(),
         IsLoading: messageRoot.GetProperty("isLoading").GetBoolean(),
         VolumePercent: messageRoot.GetProperty("volumePercent").GetInt32(),

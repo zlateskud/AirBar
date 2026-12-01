@@ -18,9 +18,10 @@ It plays every station of [Radio Record](https://www.radiorecord.ru/) (117+) and
 
 ## Features
 
-- **Lives in the taskbar.** It docks in the free space on the left of the taskbar, next to other taskbar widgets, and sizes itself to the room it has.
-- **One-click controls.** Previous, play/pause and next sit right in the taskbar.
-- **Volume from the mouse wheel.** Hover and scroll. The bottom edge of the widget is the volume level, tinted in the colour of the station that is playing.
+- **Lives in the taskbar.** A compact widget that docks in the free space on the left of the taskbar, next to other taskbar widgets. It moves next to the clock when there is no room.
+- **One-click controls.** Previous, play/pause and next sit in a small capsule right in the taskbar.
+- **R | K switch.** Flip between Radio Record and Kiss FM. Each side remembers the station you last played, and ⏮ ⏭ stay within the side you are on.
+- **Volume from the mouse wheel.** Hover and scroll. A thin line along the bottom shows the level, tinted in the colour of the station that is playing.
 - **Full player on click.** It shows cover art, the track that is playing, a volume slider and every station, with search and ★ favourites. When the current station is a favourite, ◀ ▶ cycle only through favourites.
 - **Live "now playing" and cover art** from each broadcaster's own API, with ICY stream metadata as a fallback.
 - **Remembers everything:** last station, volume, favourites and window position.

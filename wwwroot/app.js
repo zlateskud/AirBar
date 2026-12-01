@@ -49,7 +49,15 @@ const ui = {
 };
 
 const playerState = Object.assign(
-  { stationKey: DEFAULT_STATION_KEY, volumeLevel: 0.7, isMuted: false, favoriteKeys: [], activeTab: 'kiss', wasPlaying: false },
+  {
+    stationKey: DEFAULT_STATION_KEY,
+    lastStationKeyBySource: {},
+    volumeLevel: 0.7,
+    isMuted: false,
+    favoriteKeys: [],
+    activeTab: 'kiss',
+    wasPlaying: false,
+  },
   readStoredJson(STATE_STORAGE_KEY) || {},
 );
 
@@ -153,6 +161,10 @@ function runHostCommand(hostMessage) {
       if (isExpanded) setExpanded(false);
       else postToHost({ type: 'resize', height: BAR_HEIGHT, expanded: false });
       break;
+    case 'source:record':
+    case 'source:kiss':
+      switchSource(hostMessage.command.slice('source:'.length));
+      break;
   }
 }
 
@@ -168,6 +180,7 @@ function publishStatus() {
     postToHost({
       type: 'status',
       stationTitle: currentStation.title,
+      source: currentStation.source,
       trackLabel: currentTrackLabel,
       isPlaying: currentPlaybackStatus === 'playing',
       isLoading: currentPlaybackStatus === 'loading',
@@ -461,6 +474,7 @@ function selectStation(station, { autoplay }) {
   currentStation = station;
   currentTrack = null;
   playerState.stationKey = station.key;
+  playerState.lastStationKeyBySource = { ...playerState.lastStationKeyBySource, [station.source]: station.key };
   savePlayerState();
   renderCurrentStation();
   markCurrentRow();
@@ -527,14 +541,29 @@ function togglePlayback() {
 
 function stepStation(direction) {
   if (!currentStation) return;
-  const favoriteStations = playerState.favoriteKeys.map((favoriteKey) => stationsByKey.get(favoriteKey)).filter(Boolean);
-  const navigationStations = favoriteStations.length > 1 && playerState.favoriteKeys.includes(currentStation.key)
-    ? favoriteStations
+  // Stay on the current side (Record or Kiss); within it, favourites first when the current station is one.
+  const sourceFavoriteStations = playerState.favoriteKeys
+    .map((favoriteKey) => stationsByKey.get(favoriteKey))
+    .filter((favoriteStation) => favoriteStation && favoriteStation.source === currentStation.source);
+  const navigationStations = sourceFavoriteStations.length > 1 && sourceFavoriteStations.includes(currentStation)
+    ? sourceFavoriteStations
     : stationsBySource[currentStation.source];
   if (!navigationStations.length) return;
   const currentIndex = navigationStations.indexOf(currentStation);
   const nextIndex = (currentIndex + direction + navigationStations.length) % navigationStations.length;
   selectStation(navigationStations[nextIndex], { autoplay: true });
+}
+
+/** R | K: jump to the station last played on that side, or its first station. */
+function switchSource(targetSource) {
+  if (!stationsBySource[targetSource] || !stationsBySource[targetSource].length) return;
+  if (currentStation && currentStation.source === targetSource) {
+    if (!wantsPlayback) startPlayback();
+    return;
+  }
+  const rememberedKey = (playerState.lastStationKeyBySource || {})[targetSource];
+  const targetStation = stationsByKey.get(rememberedKey) || stationsBySource[targetSource][0];
+  selectStation(targetStation, { autoplay: true });
 }
 
 ui.radioAudio.addEventListener('playing', () => {

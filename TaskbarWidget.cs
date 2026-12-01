@@ -14,6 +14,7 @@ namespace AirBar;
 internal sealed record PlayerStatus(
     string StationTitle,
     string TrackLabel,
+    string Source,
     bool IsPlaying,
     bool IsLoading,
     int VolumePercent,
@@ -24,19 +25,18 @@ internal sealed record PlayerStatus(
 
 /// <summary>
 /// AirBar's mini player, embedded in the Windows taskbar (a child window of Shell_TrayWnd).
-/// Row 1: live equalizer + station (scrolls on hover when too long).
-/// Row 2: previous / play-pause / next, play-pause emphasised in the station's colour.
-/// The bottom edge of the frame is the volume level.
+/// Row 1: live equalizer + station name (scrolls on hover when too long).
+/// Row 2: a capsule with previous / play-pause / next, and an R | K switch between Radio Record and Kiss FM.
+/// Bottom: a thin volume line in the station's colour.
 /// </summary>
 internal sealed class TaskbarWidget : IDisposable
 {
-    private const double WidgetWidthDips = 116;
+    private const double WidgetWidthDips = 118;
     private const double SlotGapDips = 6;
-    private const double StationRowHeight = 14;
-    private const double ButtonRowHeight = 18;
-    private const double FrameCornerRadius = 8;
+    private const double StationRowHeight = 13;
+    private const double ControlRowHeight = 17;
+    private const double CardCornerRadius = 8;
     private const double VolumeLineThickness = 2;
-    private const double VolumeRailInset = 9;
     private const double MarqueeSpeedDipsPerSecond = 28;
 
     private static readonly Geometry PlayGeometry = Geometry.Parse("M1.5,0 L9.5,5 L1.5,10 Z");
@@ -46,16 +46,19 @@ internal sealed class TaskbarWidget : IDisposable
     private static readonly double[] EqualizerRestHeights = [3, 5, 4];
 
     private readonly Grid rootGrid;
-    private readonly Border frame;
+    private readonly Border card;
     private readonly Rectangle[] equalizerBars;
     private readonly Canvas stationViewport;
     private readonly TextBlock stationText;
+    private readonly Border capsule;
     private readonly Path previousGlyph;
     private readonly Path playGlyph;
     private readonly Path nextGlyph;
-    private readonly Border playButton;
-    private readonly Border volumeLine;
-    private readonly Border volumeRail;
+    private readonly Border sourceSwitch;
+    private readonly Border recordSourceButton;
+    private readonly Border kissSourceButton;
+    private readonly Border volumeTrack;
+    private readonly Border volumeFill;
     private readonly DispatcherTimer placementTimer;
     private readonly DispatcherTimer equalizerTimer;
     private readonly DispatcherTimer volumeFlashTimer;
@@ -106,72 +109,89 @@ internal sealed class TaskbarWidget : IDisposable
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
         };
-        stationViewport = new Canvas { ClipToBounds = true, Height = StationRowHeight, Children = { stationText } };
+        stationViewport = new Canvas { ClipToBounds = true, Height = StationRowHeight + 2, Children = { stationText } };
         stationViewport.SizeChanged += (_, _) => ResetMarquee();
-        var stationRow = new DockPanel { LastChildFill = true };
+        var stationRow = new DockPanel { LastChildFill = true, Height = StationRowHeight };
         DockPanel.SetDock(equalizerPanel, Dock.Left);
         stationRow.Children.Add(equalizerPanel);
         stationRow.Children.Add(stationViewport);
 
-        // Row 2 — transport: small muted skip buttons around an emphasised play/pause
-        previousGlyph = CreateGlyph(PreviousGeometry, 8);
-        nextGlyph = CreateGlyph(NextGeometry, 8);
-        playGlyph = CreateGlyph(PlayGeometry, 8);
-        Border previousButton = CreateTransportButton(previousGlyph, "previous", "Previous station", isPrimary: false);
-        playButton = CreateTransportButton(playGlyph, "toggle", "Play / Pause", isPrimary: true);
-        Border nextButton = CreateTransportButton(nextGlyph, "next", "Next station", isPrimary: false);
-        // A tight, centred group: the buttons never drift apart, whatever the widget width.
-        var transportGrid = new StackPanel
+        // Row 2 — capsule with transport buttons
+        previousGlyph = CreateGlyph(PreviousGeometry);
+        playGlyph = CreateGlyph(PlayGeometry);
+        nextGlyph = CreateGlyph(NextGeometry);
+        capsule = new Border
         {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Children = { previousButton, playButton, nextButton },
+            Height = ControlRowHeight,
+            CornerRadius = new CornerRadius(ControlRowHeight / 2),
+            Padding = new Thickness(2, 0, 2, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children =
+                {
+                    CreateCapsuleButton(previousGlyph, "previous", "Previous station"),
+                    CreateCapsuleButton(playGlyph, "toggle", "Play / Pause"),
+                    CreateCapsuleButton(nextGlyph, "next", "Next station"),
+                },
+            },
         };
 
-        var rowsGrid = new Grid { VerticalAlignment = VerticalAlignment.Center };
-        rowsGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(StationRowHeight) });
-        rowsGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(ButtonRowHeight) });
-        rowsGrid.Children.Add(stationRow);
-        rowsGrid.Children.Add(transportGrid);
-        Grid.SetRow(transportGrid, 1);
-
-        // A Windows 11-style card: a soft fill and a hairline stroke instead of a hard outline.
-        rowsGrid.VerticalAlignment = VerticalAlignment.Top;
-        frame = new Border
+        // Row 2 — R | K source switch
+        recordSourceButton = CreateSourceButton("R", "record", "Radio Record");
+        kissSourceButton = CreateSourceButton("K", "kiss", "Kiss FM");
+        sourceSwitch = new Border
         {
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(FrameCornerRadius),
-            Padding = new Thickness(8, 2, 8, 0),
-            Child = rowsGrid,
+            Height = ControlRowHeight,
+            CornerRadius = new CornerRadius(ControlRowHeight / 2),
+            Padding = new Thickness(2),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { recordSourceButton, kissSourceButton } },
         };
 
-        // Volume: a faint rail inside the bottom edge of the card, filled in the station colour.
-        volumeLine = new Border
+        var controlRow = new DockPanel { LastChildFill = false, Height = ControlRowHeight, Margin = new Thickness(0, 1, 0, 0) };
+        DockPanel.SetDock(capsule, Dock.Left);
+        DockPanel.SetDock(sourceSwitch, Dock.Right);
+        controlRow.Children.Add(capsule);
+        controlRow.Children.Add(sourceSwitch);
+
+        var rowsPanel = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Children = { stationRow, controlRow } };
+
+        card = new Border
+        {
+            CornerRadius = new CornerRadius(CardCornerRadius),
+            Padding = new Thickness(5, 1, 5, 0),
+            Child = rowsPanel,
+        };
+
+        // Bottom — the volume line, clear of the buttons
+        volumeFill = new Border
         {
             Height = VolumeLineThickness,
             CornerRadius = new CornerRadius(VolumeLineThickness / 2),
             HorizontalAlignment = HorizontalAlignment.Left,
         };
-        volumeRail = new Border
+        volumeTrack = new Border
         {
             Height = VolumeLineThickness,
             CornerRadius = new CornerRadius(VolumeLineThickness / 2),
             VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(VolumeRailInset, 0, VolumeRailInset, 4),
+            Margin = new Thickness(6, 0, 6, 2),
             IsHitTestVisible = false,
-            Child = volumeLine,
+            Child = volumeFill,
         };
-        volumeRail.SizeChanged += (_, _) => RenderVolume();
-        rootGrid = new Grid { Margin = new Thickness(0, 4, 0, 4), Children = { frame, volumeRail } };
+        volumeTrack.SizeChanged += (_, _) => RenderVolume();
 
+        rootGrid = new Grid { Margin = new Thickness(0, 4, 0, 4), Children = { card, volumeTrack } };
         rootGrid.MouseEnter += (_, _) =>
         {
-            ApplyCardBrushes(isHovered: true);
+            ApplyCardBrush(isHovered: true);
             StartMarquee();
         };
         rootGrid.MouseLeave += (_, _) =>
         {
-            ApplyCardBrushes(isHovered: false);
+            ApplyCardBrush(isHovered: false);
             ResetMarquee();
         };
         rootGrid.MouseLeftButtonUp += (_, _) => ToggleRequested?.Invoke();
@@ -265,8 +285,8 @@ internal sealed class TaskbarWidget : IDisposable
             equalizerBar.Fill = accentBrush;
         }
 
-        volumeLine.Background = accentBrush;
-        playButton.Background = new SolidColorBrush(Color.FromArgb(isLightTheme ? (byte)0x38 : (byte)0x4A, accentColor.R, accentColor.G, accentColor.B));
+        volumeFill.Background = accentBrush;
+        RenderSourceSwitch(playerStatus?.Source);
 
         bool isVolumeFlashing = playerStatus is not null && volumeFlashTimer.IsEnabled;
         string stationLabel = playerStatus is null
@@ -310,6 +330,18 @@ internal sealed class TaskbarWidget : IDisposable
         RenderVolume();
     }
 
+    private void RenderSourceSwitch(string? activeSource)
+    {
+        foreach ((Border sourceButton, string source) in new[] { (recordSourceButton, "record"), (kissSourceButton, "kiss") })
+        {
+            bool isActive = source == activeSource;
+            sourceButton.Background = isActive
+                ? new SolidColorBrush(Color.FromArgb(0x60, accentColor.R, accentColor.G, accentColor.B))
+                : Brushes.Transparent;
+            ((TextBlock)sourceButton.Child).Foreground = new SolidColorBrush(isActive ? PrimaryColor() : SecondaryColor());
+        }
+    }
+
     private void AnimateEqualizer()
     {
         foreach (Rectangle equalizerBar in equalizerBars)
@@ -324,8 +356,8 @@ internal sealed class TaskbarWidget : IDisposable
         PlayerStatus? playerStatus = lastStatus;
         bool isMuted = playerStatus?.IsMuted ?? false;
         int volumePercent = isMuted ? 0 : playerStatus?.VolumePercent ?? 0;
-        volumeLine.Width = Math.Max(0, volumeRail.ActualWidth * volumePercent / 100.0);
-        volumeLine.Visibility = volumePercent > 0 ? Visibility.Visible : Visibility.Collapsed;
+        volumeFill.Width = Math.Max(0, volumeTrack.ActualWidth * volumePercent / 100.0);
+        volumeFill.Visibility = volumePercent > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Idle: the name sits still and ends in "…" when it does not fit.</summary>
@@ -333,7 +365,7 @@ internal sealed class TaskbarWidget : IDisposable
     {
         stationText.BeginAnimation(Canvas.LeftProperty, null);
         Canvas.SetLeft(stationText, 0);
-        Canvas.SetTop(stationText, (StationRowHeight - stationText.FontSize * 1.33) / 2);
+        Canvas.SetTop(stationText, -1);
         stationText.Width = Math.Max(0, stationViewport.ActualWidth);
     }
 
@@ -458,14 +490,19 @@ internal sealed class TaskbarWidget : IDisposable
         }
 
         playGlyph.Fill = new SolidColorBrush(PrimaryColor());
-        var secondaryBrush = new SolidColorBrush(SecondaryColor());
-        previousGlyph.Fill = secondaryBrush;
-        nextGlyph.Fill = secondaryBrush;
-        volumeRail.Background = HoverBrush(isLightTheme ? (byte)0x1A : (byte)0x1E);
-        ApplyCardBrushes(rootGrid.IsMouseOver);
+        previousGlyph.Fill = new SolidColorBrush(SecondaryColor());
+        nextGlyph.Fill = new SolidColorBrush(SecondaryColor());
+        capsule.Background = TintBrush(0x16);
+        sourceSwitch.Background = TintBrush(0x0F);
+        volumeTrack.Background = TintBrush(0x1F);
+        ApplyCardBrush(rootGrid.IsMouseOver);
         RenderStatus();
         return true;
     }
+
+    private void ApplyCardBrush(bool isHovered) =>
+        // Alpha 1 when idle: fully transparent pixels of a layered window let clicks fall through.
+        card.Background = isHovered ? TintBrush(0x0D) : new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
 
     private Color PrimaryColor() => isLightTheme ? Color.FromRgb(0x1F, 0x1F, 0x1F) : Color.FromRgb(0xEC, 0xEC, 0xEC);
 
@@ -503,61 +540,75 @@ internal sealed class TaskbarWidget : IDisposable
         (byte)(baseColor.G + (mixColor.G - baseColor.G) * mixAmount),
         (byte)(baseColor.B + (mixColor.B - baseColor.B) * mixAmount));
 
-    private Border CreateTransportButton(Path glyph, string command, string tooltipText, bool isPrimary)
+    private Border CreateCapsuleButton(Path glyph, string command, string tooltipText)
     {
-        var transportButton = new Border
+        var capsuleButton = new Border
         {
-            Width = isPrimary ? ButtonRowHeight : 26,
-            Height = ButtonRowHeight,
-            Margin = new Thickness(isPrimary ? 3 : 0, 0, isPrimary ? 3 : 0, 0),
-            CornerRadius = new CornerRadius(isPrimary ? ButtonRowHeight / 2 : 4),
+            Width = 20,
+            Height = ControlRowHeight - 2,
+            CornerRadius = new CornerRadius((ControlRowHeight - 2) / 2),
             Background = Brushes.Transparent,
             Child = glyph,
             Cursor = Cursors.Hand,
             ToolTip = tooltipText,
         };
-        if (!isPrimary)
+        bool isPlayButton = command == "toggle";
+        capsuleButton.MouseEnter += (_, _) =>
         {
-            transportButton.MouseEnter += (_, _) =>
-            {
-                transportButton.Background = HoverBrush(0x22);
-                glyph.Fill = new SolidColorBrush(PrimaryColor());
-            };
-            transportButton.MouseLeave += (_, _) =>
-            {
-                transportButton.Background = Brushes.Transparent;
-                glyph.Fill = new SolidColorBrush(SecondaryColor());
-            };
-        }
-        else
+            capsuleButton.Background = TintBrush(0x22);
+            glyph.Fill = new SolidColorBrush(PrimaryColor());
+        };
+        capsuleButton.MouseLeave += (_, _) =>
         {
-            transportButton.MouseEnter += (_, _) => transportButton.Opacity = 0.85;
-            transportButton.MouseLeave += (_, _) => transportButton.Opacity = 1;
-        }
+            capsuleButton.Background = Brushes.Transparent;
+            glyph.Fill = new SolidColorBrush(isPlayButton ? PrimaryColor() : SecondaryColor());
+        };
+        WireClick(capsuleButton, command);
+        return capsuleButton;
+    }
 
-        transportButton.MouseLeftButtonDown += (_, mouseEventArgs) => mouseEventArgs.Handled = true;
-        transportButton.MouseLeftButtonUp += (_, mouseEventArgs) =>
+    private Border CreateSourceButton(string letter, string source, string tooltipText)
+    {
+        var sourceButton = new Border
+        {
+            Width = 16,
+            Height = ControlRowHeight - 4,
+            CornerRadius = new CornerRadius((ControlRowHeight - 4) / 2),
+            Margin = new Thickness(source == "kiss" ? 1 : 0, 0, 0, 0),
+            Background = Brushes.Transparent,
+            Cursor = Cursors.Hand,
+            ToolTip = tooltipText,
+            Child = new TextBlock
+            {
+                Text = letter,
+                FontSize = 9,
+                FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        WireClick(sourceButton, $"source:{source}");
+        return sourceButton;
+    }
+
+    private void WireClick(Border clickTarget, string command)
+    {
+        clickTarget.MouseLeftButtonDown += (_, mouseEventArgs) => mouseEventArgs.Handled = true;
+        clickTarget.MouseLeftButtonUp += (_, mouseEventArgs) =>
         {
             mouseEventArgs.Handled = true;
             CommandRequested?.Invoke(command);
         };
-        return transportButton;
     }
 
-    private void ApplyCardBrushes(bool isHovered)
-    {
-        frame.Background = HoverBrush(isHovered ? (byte)0x18 : (byte)0x0D);
-        frame.BorderBrush = HoverBrush(isHovered ? (byte)0x26 : (byte)0x14);
-    }
-
-    private Brush HoverBrush(byte alpha) =>
+    private Brush TintBrush(byte alpha) =>
         new SolidColorBrush(isLightTheme ? Color.FromArgb(alpha, 0, 0, 0) : Color.FromArgb(alpha, 255, 255, 255));
 
-    private static Path CreateGlyph(Geometry glyphGeometry, double size) => new()
+    private static Path CreateGlyph(Geometry glyphGeometry) => new()
     {
         Data = glyphGeometry,
-        Width = size,
-        Height = size,
+        Width = 8,
+        Height = 8,
         Stretch = Stretch.Uniform,
         HorizontalAlignment = HorizontalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center,
