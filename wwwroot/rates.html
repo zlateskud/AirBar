@@ -15,19 +15,34 @@
 
     <p class="state-note" id="stateNote"></p>
 
-    <section class="offer-cards" id="offerCards" data-enter>
-      <article class="offer-card glass-card">
-        <div class="offer-label"><span class="side-label"><span id="payLabel">You pay for 1</span></span><span class="offer-term" title="The office sells you the currency: the “vânzare” column on curs.md">vânzare</span></div>
-        <div class="offer-rate"><span class="rate-big" id="payRate"></span><span class="change" id="payChange"></span></div>
-        <div class="offer-office" id="payOffice"></div>
-        <div class="offer-more" id="payMore"></div>
-      </article>
-      <article class="offer-card glass-card">
-        <div class="offer-label"><span class="side-label"><span id="getLabel">You get for 1</span></span><span class="offer-term" title="The office buys the currency from you: the “cumpărare” column on curs.md">cumpărare</span></div>
-        <div class="offer-rate"><span class="rate-big" id="getRate"></span><span class="change" id="getChange"></span></div>
-        <div class="offer-office" id="getOffice"></div>
-        <div class="offer-more" id="getMore"></div>
-      </article>
+    <section class="office-card glass-card" id="officeCard" data-enter>
+      <div class="office-card-head">
+        <div class="office-mode" id="officeMode" role="group" aria-label="Which office">
+          <button type="button" data-mode="best">Best office</button>
+          <button type="button" data-mode="mine">My office</button>
+        </div>
+        <span class="office-currency" id="officeCurrency"></span>
+      </div>
+      <div class="office-card-body">
+        <div class="office-identity">
+          <div class="office-title" id="officeTitle"></div>
+          <div class="office-kind-line" id="officeKindLine"></div>
+        </div>
+        <div class="office-rates">
+          <div class="office-rate-block">
+            <div class="office-rate-label">cumpărare</div>
+            <div class="office-rate-value is-buy display-figure" id="officeBuy"></div>
+            <div class="office-rate-change" id="officeBuyChange"></div>
+          </div>
+          <div class="office-rate-block">
+            <div class="office-rate-label">vânzare</div>
+            <div class="office-rate-value display-figure" id="officeSell"></div>
+            <div class="office-rate-change" id="officeSellChange"></div>
+          </div>
+        </div>
+      </div>
+      <p class="office-explain" id="officeExplain"></p>
+      <p class="office-better" id="officeBetter"></p>
     </section>
 
     <section class="reference-rates" id="referenceRates" data-enter>
@@ -55,6 +70,24 @@
       <p class="forecast-score" id="forecastScore"></p>
     </section>
 
+    <section class="board glass-card" data-enter>
+      <div class="board-head">
+        <span>Office</span><span class="board-number">cump.</span><span class="board-number">vânz.</span><span class="board-star-head" aria-hidden="true"></span>
+      </div>
+      <ul class="board-rows" id="boardRows"></ul>
+      <div class="board-foot">
+        <button type="button" class="board-link" id="chooserToggle">All offices…</button>
+        <span class="board-note" id="boardNote"></span>
+      </div>
+      <div class="chooser" id="chooser">
+        <label class="chooser-search">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <input id="chooserSearch" type="text" placeholder="Find an office, e.g. Deghest" spellcheck="false" autocomplete="off">
+        </label>
+        <ul class="board-rows chooser-rows" id="chooserRows"></ul>
+      </div>
+    </section>
+
     <section class="history glass-card" id="history" data-enter>
       <div class="history-head">
         <span class="history-title">Last 30 days</span>
@@ -63,21 +96,6 @@
         <span class="legend"><i class="legend-line legend-official"></i>BNM</span>
       </div>
       <div class="history-chart" id="historyChart"></div>
-    </section>
-
-    <section class="offices" data-enter>
-      <div class="office-column glass-card">
-        <div class="office-column-head" title="Cheapest places to buy: the lowest “vânzare” on curs.md">
-          <span id="buyColumnTitle">Buy</span><span class="offer-term">vânzare</span>
-        </div>
-        <ul class="office-rows" id="sellerRows"></ul>
-      </div>
-      <div class="office-column glass-card">
-        <div class="office-column-head" title="Best places to sell: the highest “cumpărare” on curs.md">
-          <span id="sellColumnTitle">Sell</span><span class="offer-term">cumpărare</span>
-        </div>
-        <ul class="office-rows" id="buyerRows"></ul>
-      </div>
     </section>
 
     <footer class="rates-foot" data-enter>

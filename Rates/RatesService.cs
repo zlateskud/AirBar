@@ -103,6 +103,27 @@ internal sealed class RatesService
         PublishSnapshot();
     }
 
+    public string? MyOfficeName => ratesSettings.MyOfficeName;
+
+    public bool IsMyOfficeShown => ratesSettings.IsMyOfficeShown && ratesSettings.MyOfficeName is not null;
+
+    /// <summary>Picks (or, with null, clears) the user's office; picking one also switches the tile to it.</summary>
+    public void SetMyOffice(string? officeName)
+    {
+        ratesSettings.MyOfficeName = string.IsNullOrWhiteSpace(officeName) ? null : officeName;
+        ratesSettings.IsMyOfficeShown = ratesSettings.MyOfficeName is not null;
+        ratesStore.SaveSettings(ratesSettings);
+        PublishSnapshot();
+    }
+
+    /// <summary>The Best · My office switch.</summary>
+    public void SetMyOfficeShown(bool isMyOfficeShown)
+    {
+        ratesSettings.IsMyOfficeShown = isMyOfficeShown && ratesSettings.MyOfficeName is not null;
+        ratesStore.SaveSettings(ratesSettings);
+        PublishSnapshot();
+    }
+
     public void SetTileShown(bool isTileShown)
     {
         ratesSettings.IsTileShown = isTileShown;
@@ -324,6 +345,20 @@ internal sealed class RatesService
         DateTimeOffset? updatedAt = exchangeDays.ContainsKey(today) && todayFetchedAtUtc > DateTime.MinValue
             ? new DateTimeOffset(todayFetchedAtUtc, TimeSpan.Zero).ToLocalTime()
             : null;
+        // Offices as on their boards, best first: the cheapest vânzare, then the highest cumpărare.
+        List<OfficeRates> rankedOffices = RankOffices(today, currency, isBanksOnly);
+        OfficeRates? bestOffice = rankedOffices.FirstOrDefault();
+        string? myOfficeName = ratesSettings.MyOfficeName;
+        OfficeRates? myOffice = myOfficeName is null
+            ? null
+            : RankOffices(today, currency, isBanksOnly: false).FirstOrDefault(officeRates => officeRates.Name == myOfficeName);
+        bool isMyOfficeShown = ratesSettings.IsMyOfficeShown && myOffice is not null;
+        List<OfficeRates> boardOffices = rankedOffices.Take(5).ToList();
+        if (myOffice is not null && !boardOffices.Any(officeRates => officeRates.Name == myOffice.Name))
+        {
+            boardOffices.Add(myOffice);
+        }
+
         return new RatesSnapshot(
             currency,
             Currencies,
@@ -349,7 +384,13 @@ internal sealed class RatesService
             historyPoints,
             todaySummary?.CheapestSellers.Take(4).ToList() ?? [],
             todaySummary?.BestBuyers.Take(4).ToList() ?? [],
-            todaySummary?.OfficeCount ?? 0);
+            todaySummary?.OfficeCount ?? 0,
+            isMyOfficeShown ? myOffice : bestOffice,
+            isMyOfficeShown,
+            myOfficeName,
+            bestOffice?.Name,
+            boardOffices,
+            RankOffices(today, currency, isBanksOnly: false));
     }
 
     /// <summary>The forecast is about banks' typical rate, so it never depends on the "banks only" choice.</summary>
@@ -425,6 +466,47 @@ internal sealed class RatesService
         }
 
         return new ForecastScore(rightCount, judgedCount);
+    }
+
+    /// <summary>Every office's two rates for the currency, best first, each with its own change since yesterday.</summary>
+    private List<OfficeRates> RankOffices(DateOnly day, string currency, bool isBanksOnly)
+    {
+        if (!exchangeDays.TryGetValue(day, out ExchangeDay? exchangeDay))
+        {
+            return [];
+        }
+
+        Dictionary<string, decimal[]> yesterdayRatesByOffice = [];
+        if (exchangeDays.TryGetValue(day.AddDays(-1), out ExchangeDay? yesterdayDay))
+        {
+            foreach (ExchangeOffice yesterdayOffice in yesterdayDay.Offices)
+            {
+                if (yesterdayOffice.BuySellByCurrency.TryGetValue(currency, out decimal[]? yesterdayBuySell))
+                {
+                    yesterdayRatesByOffice[yesterdayOffice.Name] = yesterdayBuySell;
+                }
+            }
+        }
+
+        return exchangeDay.Offices
+            .Where(exchangeOffice => exchangeOffice.BuySellByCurrency.ContainsKey(currency) && (!isBanksOnly || exchangeOffice.IsBank))
+            .Select(exchangeOffice =>
+            {
+                decimal[] buySell = exchangeOffice.BuySellByCurrency[currency];
+                bool hasYesterday = yesterdayRatesByOffice.TryGetValue(exchangeOffice.Name, out decimal[]? yesterdayBuySell);
+                return new OfficeRates(
+                    exchangeOffice.Name,
+                    exchangeOffice.IsBank,
+                    buySell[0],
+                    buySell[1],
+                    hasYesterday ? buySell[0] - yesterdayBuySell![0] : null,
+                    hasYesterday ? buySell[1] - yesterdayBuySell![1] : null);
+            })
+            .OrderBy(officeRates => officeRates.Sell)
+            .ThenByDescending(officeRates => officeRates.Buy)
+            .ThenByDescending(officeRates => officeRates.IsBank)
+            .ThenBy(officeRates => officeRates.Name, StringComparer.CurrentCulture)
+            .ToList();
     }
 
     private CurrencyDay? SummarizeDay(DateOnly day, string currency, bool isBanksOnly)

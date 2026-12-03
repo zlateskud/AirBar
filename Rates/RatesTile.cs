@@ -10,16 +10,16 @@ using System.Windows.Shapes;
 namespace AirBar.Rates;
 
 /// <summary>
-/// Today's best exchange rate in AirBar's taskbar strip, one line per direction of the exchange:
-///   lei→€ 20.10 ↗.01   (you give lei and get euros: the office's lowest "vânzare")
-///   €→lei 20.08 ↘.01   (you give euros and get lei: the office's highest "cumpărare")
+/// Today's exchange rate in AirBar's taskbar strip, one office at a time, as on its exchange board:
+///   20.07 · 20.10 ↘.02     (cumpărare · vânzare: the smaller first, so the bigger one is what a euro costs)
+///   Protanir                (the best office of the day, or ★ the user's own office)
 /// with the currency and a circle for tomorrow on the right: solid when BNM has set tomorrow's rate,
-/// dashed while it is only a lean, a dash when there is no signal. The compact layout drops the changes.
+/// dashed while it is only a lean, a dash when there is no signal. Both rates always come from the same office,
+/// and the change is that office's own since yesterday. The compact layout drops the change.
 /// </summary>
 internal sealed class RatesTile : ITaskbarTile
 {
     private const double CardCornerRadius = 8;
-    private const double SideRowHeight = 15;
 
     private static readonly Geometry TrendUpGeometry = Geometry.Parse("M2.5,11.5 L6.5,7.5 L9,10 L13.5,5.5 M9.5,5.5 H13.5 V9.5");
     private static readonly Geometry TrendDownGeometry = Geometry.Parse("M2.5,4.5 L6.5,8.5 L9,6 L13.5,10.5 M9.5,10.5 H13.5 V6.5");
@@ -27,11 +27,18 @@ internal sealed class RatesTile : ITaskbarTile
     private static readonly Geometry ArrowUpGeometry = Geometry.Parse("M8,12.5 V3.5 M4,7.5 L8,3.5 L12,7.5");
     private static readonly Geometry ArrowDownGeometry = Geometry.Parse("M8,3.5 V12.5 M4,8.5 L8,12.5 L12,8.5");
     private static readonly Geometry DashGeometry = Geometry.Parse("M4.5,8 H11.5");
+    private static readonly Geometry StarGeometry = Geometry.Parse("M8,2.2 L9.8,5.9 L13.8,6.5 L10.9,9.3 L11.6,13.3 L8,11.4 L4.4,13.3 L5.1,9.3 L2.2,6.5 L6.2,5.9 Z");
 
     private readonly Grid rootGrid;
     private readonly Border card;
-    private readonly SideRow buyRow;
-    private readonly SideRow sellRow;
+    private readonly TextBlock buyText;
+    private readonly TextBlock separatorText;
+    private readonly TextBlock sellText;
+    private readonly Path changeGlyph;
+    private readonly TextBlock changeText;
+    private readonly FrameworkElement changeGroup;
+    private readonly Path myOfficeStar;
+    private readonly TextBlock officeText;
     private readonly TextBlock currencyText;
     private readonly Ellipse forecastRing;
     private readonly Path forecastGlyph;
@@ -52,13 +59,36 @@ internal sealed class RatesTile : ITaskbarTile
 
     public RatesTile()
     {
-        buyRow = new SideRow();
-        sellRow = new SideRow();
-        var sidesPanel = new StackPanel
+        buyText = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        separatorText = new TextBlock { Text = "·", FontSize = 11, Margin = new Thickness(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+        sellText = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        changeGlyph = CreateIconPath(strokeThickness: 2.2);
+        changeText = new TextBlock { FontSize = 9.5, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
+        changeGroup = new StackPanel
         {
-            VerticalAlignment = VerticalAlignment.Center,
-            Children = { buyRow.Panel, sellRow.Panel },
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(4, 0, 0, 0),
+            Children =
+            {
+                new Viewbox { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center, Child = WrapInIconCanvas(changeGlyph) },
+                changeText,
+            },
         };
+        var ratesRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Height = 17,
+            Children = { buyText, separatorText, sellText, changeGroup },
+        };
+
+        myOfficeStar = new Path { Data = StarGeometry, Stretch = Stretch.Uniform, Width = 8, Height = 8, Margin = new Thickness(0, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
+        officeText = new TextBlock { FontSize = 9, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        var officeRow = new DockPanel { Height = 13, LastChildFill = true };
+        DockPanel.SetDock(myOfficeStar, Dock.Left);
+        officeRow.Children.Add(myOfficeStar);
+        officeRow.Children.Add(officeText);
+
+        var leftColumn = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { ratesRow, officeRow } };
 
         currencyText = new TextBlock { FontSize = 9, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center };
         forecastRing = new Ellipse { Width = 12, Height = 12, StrokeThickness = 1.2 };
@@ -74,19 +104,19 @@ internal sealed class RatesTile : ITaskbarTile
         var currencyColumn = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(4, 0, 0, 0),
+            Margin = new Thickness(5, 0, 0, 0),
             Children = { currencyText, forecastBadge },
         };
 
         var cardContent = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(currencyColumn, Dock.Right);
         cardContent.Children.Add(currencyColumn);
-        cardContent.Children.Add(sidesPanel);
+        cardContent.Children.Add(leftColumn);
 
         card = new Border
         {
             CornerRadius = new CornerRadius(CardCornerRadius),
-            Padding = new Thickness(6, 1, 5, 1),
+            Padding = new Thickness(8, 1, 6, 1),
             Child = cardContent,
         };
 
@@ -106,24 +136,27 @@ internal sealed class RatesTile : ITaskbarTile
 
     public FrameworkElement View => rootGrid;
 
-    public double FullWidthDips => 128;
+    public double FullWidthDips => 142;
 
-    public double MinimumWidthDips => 122;
+    public double MinimumWidthDips => 136;
 
-    public double CompactWidthDips => 90;
+    public double CompactWidthDips => 118;
 
     public void SetCompact(bool shouldBeCompact)
     {
         isCompact = shouldBeCompact;
-        buyRow.SetCompact(isCompact);
-        sellRow.SetCompact(isCompact);
+        Render();
     }
 
     public void ApplyPalette(TaskbarPalette taskbarPalette)
     {
         palette = taskbarPalette;
-        buyRow.ApplyColors(BuyColor(), palette.Primary);
-        sellRow.ApplyColors(SellColor(), palette.Primary);
+        // Cumpărare a shade softer than vânzare: the bigger, brighter number is what a euro costs.
+        buyText.Foreground = new SolidColorBrush(palette.Secondary);
+        separatorText.Foreground = new SolidColorBrush(Color.FromArgb(0x90, palette.Secondary.R, palette.Secondary.G, palette.Secondary.B));
+        sellText.Foreground = new SolidColorBrush(palette.Primary);
+        officeText.Foreground = new SolidColorBrush(palette.Secondary);
+        myOfficeStar.Fill = new SolidColorBrush(AccentColor);
         currencyText.Foreground = new SolidColorBrush(palette.Secondary);
         ApplyCardBrush(rootGrid.IsMouseOver);
         Render();
@@ -143,30 +176,40 @@ internal sealed class RatesTile : ITaskbarTile
     private void Render()
     {
         RatesSnapshot? ratesSnapshot = lastSnapshot;
-        string currency = ratesSnapshot?.Currency ?? "EUR";
-        currencyText.Text = currency;
-        buyRow.SetDirection($"lei→{CurrencySymbol(currency)}");
-        sellRow.SetDirection($"{CurrencySymbol(currency)}→lei");
-        if (ratesSnapshot?.Pay is null || ratesSnapshot.Get is null)
+        currencyText.Text = ratesSnapshot?.Currency ?? "EUR";
+        OfficeRates? shownOffice = ratesSnapshot?.ShownOffice;
+        if (ratesSnapshot is null || shownOffice is null)
         {
-            string placeholderText = ratesSnapshot?.ProblemText is null ? "…" : "—";
-            buyRow.ShowRate(placeholderText, rateChange: null, ChangeGlyph(0), palette.Secondary);
-            sellRow.ShowRate(placeholderText, rateChange: null, ChangeGlyph(0), palette.Secondary);
+            buyText.Text = ratesSnapshot?.ProblemText is null ? "…" : "—";
+            sellText.Text = string.Empty;
+            separatorText.Visibility = Visibility.Collapsed;
+            changeGroup.Visibility = Visibility.Collapsed;
+            officeText.Text = string.Empty;
+            myOfficeStar.Visibility = Visibility.Collapsed;
             forecastBadge.Visibility = Visibility.Hidden;
             rootGrid.ToolTip = TileToolTip.Create($"Exchange rates\n{ratesSnapshot?.ProblemText ?? "Loading today’s rates…"}", palette);
             return;
         }
 
         int decimals = ratesSnapshot.Decimals;
-        buyRow.ShowRate(FormatRate(ratesSnapshot.Pay.Rate, decimals), FormatChange(ratesSnapshot.PayChange, decimals),
-            ChangeGlyph(ratesSnapshot.PayChange), DirectionColor(Sign(ratesSnapshot.PayChange)));
-        sellRow.ShowRate(FormatRate(ratesSnapshot.Get.Rate, decimals), FormatChange(ratesSnapshot.GetChange, decimals),
-            ChangeGlyph(ratesSnapshot.GetChange), DirectionColor(Sign(ratesSnapshot.GetChange)));
-        buyRow.SetCompact(isCompact);
-        sellRow.SetCompact(isCompact);
+        buyText.Text = FormatRate(shownOffice.Buy, decimals);
+        sellText.Text = FormatRate(shownOffice.Sell, decimals);
+        separatorText.Visibility = Visibility.Visible;
+
+        // The change of what a euro costs at this office, since yesterday.
+        int changeDirection = shownOffice.SellChange is null ? 0 : Math.Sign(shownOffice.SellChange.Value);
+        Color changeColor = DirectionColor(changeDirection);
+        changeGlyph.Data = changeDirection > 0 ? TrendUpGeometry : changeDirection < 0 ? TrendDownGeometry : TrendFlatGeometry;
+        changeGlyph.Stroke = new SolidColorBrush(changeColor);
+        changeText.Foreground = new SolidColorBrush(changeColor);
+        changeText.Text = shownOffice.SellChange is null ? string.Empty : FormatChange(shownOffice.SellChange.Value, decimals);
+        changeGroup.Visibility = isCompact || shownOffice.SellChange is null ? Visibility.Collapsed : Visibility.Visible;
+
+        officeText.Text = shownOffice.Name;
+        myOfficeStar.Visibility = ratesSnapshot.IsMyOfficeShown ? Visibility.Visible : Visibility.Collapsed;
         forecastBadge.Visibility = Visibility.Visible;
         RenderForecast(ratesSnapshot.Forecast);
-        rootGrid.ToolTip = TileToolTip.Create(BuildTooltip(ratesSnapshot), palette);
+        rootGrid.ToolTip = TileToolTip.Create(BuildTooltip(ratesSnapshot, shownOffice), palette);
     }
 
     private void RenderForecast(RatesForecast ratesForecast)
@@ -195,17 +238,23 @@ internal sealed class RatesTile : ITaskbarTile
         }
     }
 
-    private static string BuildTooltip(RatesSnapshot ratesSnapshot)
+    private static string BuildTooltip(RatesSnapshot ratesSnapshot, OfficeRates shownOffice)
     {
         int decimals = ratesSnapshot.Decimals;
-        var tooltipBuilder = new StringBuilder();
-        tooltipBuilder.Append(ratesSnapshot.Currency).Append(" · ").Append(ratesSnapshot.TodayLabel)
-            .Append(ratesSnapshot.IsBanksOnly ? " · banks only" : string.Empty).AppendLine();
         string currencySymbol = CurrencySymbol(ratesSnapshot.Currency);
-        tooltipBuilder.Append($"lei→{currencySymbol}  you give ").Append(FormatRate(ratesSnapshot.Pay!.Rate, decimals)).Append($" lei for 1 {currencySymbol} (vânzare) at ").Append(ratesSnapshot.Pay.OfficeName)
-            .Append(OthersSuffix(ratesSnapshot.Pay.OtherOfficesAtSameRate)).Append(ChangeSuffix(ratesSnapshot.PayChange, decimals)).AppendLine();
-        tooltipBuilder.Append($"{currencySymbol}→lei  you get ").Append(FormatRate(ratesSnapshot.Get!.Rate, decimals)).Append($" lei for 1 {currencySymbol} (cumpărare) at ").Append(ratesSnapshot.Get.OfficeName)
-            .Append(OthersSuffix(ratesSnapshot.Get.OtherOfficesAtSameRate)).Append(ChangeSuffix(ratesSnapshot.GetChange, decimals)).AppendLine();
+        var tooltipBuilder = new StringBuilder();
+        tooltipBuilder.Append(shownOffice.Name).Append(ratesSnapshot.IsMyOfficeShown ? " · my office" : " · best today")
+            .Append(" · ").Append(ratesSnapshot.Currency).AppendLine();
+        tooltipBuilder.Append("cumpărare ").Append(FormatRate(shownOffice.Buy, decimals))
+            .Append(" · vânzare ").Append(FormatRate(shownOffice.Sell, decimals)).AppendLine();
+        tooltipBuilder.Append($"You give {FormatRate(shownOffice.Sell, decimals)} lei for 1 {currencySymbol}, or get {FormatRate(shownOffice.Buy, decimals)} lei for 1 {currencySymbol}.").AppendLine();
+        if (ratesSnapshot.IsMyOfficeShown && ratesSnapshot.BestOfficeName is not null && ratesSnapshot.BestOfficeName != shownOffice.Name
+            && ratesSnapshot.BoardOffices.Count > 0 && ratesSnapshot.BoardOffices[0].Sell < shownOffice.Sell)
+        {
+            decimal cheaperBy = shownOffice.Sell - ratesSnapshot.BoardOffices[0].Sell;
+            tooltipBuilder.Append($"{ratesSnapshot.BestOfficeName} sells {FormatRate(cheaperBy, decimals)} cheaper today.").AppendLine();
+        }
+
         if (ratesSnapshot.OfficialToday is not null)
         {
             tooltipBuilder.Append("BNM ").Append(FormatRate(ratesSnapshot.OfficialToday.Value, 4));
@@ -230,9 +279,7 @@ internal sealed class RatesTile : ITaskbarTile
         return tooltipBuilder.ToString();
     }
 
-    private static int Sign(decimal? rateChange) => rateChange is null ? 0 : Math.Sign(rateChange.Value);
-
-    /// <summary>€, $ and £ read at a glance; RON keeps its code next to "lei".</summary>
+    /// <summary>€, $ and £ read at a glance; RON keeps its code.</summary>
     private static string CurrencySymbol(string currency) => currency switch
     {
         "EUR" => "€",
@@ -241,39 +288,12 @@ internal sealed class RatesTile : ITaskbarTile
         _ => currency,
     };
 
-    private static Geometry ChangeGlyph(decimal? rateChange) => Sign(rateChange) switch
+    /// <summary>".02" rather than "0.02": the change sits in a narrow space next to the rates.</summary>
+    private static string FormatChange(decimal rateChange, int decimals)
     {
-        > 0 => TrendUpGeometry,
-        < 0 => TrendDownGeometry,
-        _ => TrendFlatGeometry,
-    };
-
-    /// <summary>".01" rather than "0.01": the change sits in a narrow column next to the rate.</summary>
-    private static string? FormatChange(decimal? rateChange, int decimals)
-    {
-        if (rateChange is null)
-        {
-            return null;
-        }
-
-        string changeText = FormatRate(Math.Abs(rateChange.Value), decimals);
+        string changeText = FormatRate(Math.Abs(rateChange), decimals);
         return changeText.StartsWith("0.", StringComparison.Ordinal) ? changeText[1..] : changeText;
     }
-
-    private static string OthersSuffix(int otherOfficeCount) => otherOfficeCount switch
-    {
-        0 => string.Empty,
-        1 => " and 1 more",
-        _ => $" and {otherOfficeCount} more",
-    };
-
-    private static string ChangeSuffix(decimal? rateChange, int decimals) => rateChange switch
-    {
-        null => string.Empty,
-        > 0 => $" (up {FormatRate(rateChange.Value, decimals)})",
-        < 0 => $" (down {FormatRate(-rateChange.Value, decimals)})",
-        _ => " (unchanged)",
-    };
 
     private static string FormatRate(decimal rate, int decimals) =>
         rate.ToString("F" + decimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
@@ -285,11 +305,6 @@ internal sealed class RatesTile : ITaskbarTile
         < 0 => palette.IsLight ? Color.FromRgb(0x16, 0x62, 0xC4) : Color.FromRgb(0x6C, 0xB6, 0xFF),
         _ => palette.Secondary,
     };
-
-    /// <summary>The two directions are told apart by "lei→€" and "€→lei", so they stay neutral: colour is kept for up and down.</summary>
-    private Color BuyColor() => palette.Secondary;
-
-    private Color SellColor() => palette.Secondary;
 
     private void ApplyCardBrush(bool isHovered) =>
         // Alpha 1 when idle: fully transparent pixels of a layered window let clicks fall through.
@@ -305,64 +320,4 @@ internal sealed class RatesTile : ITaskbarTile
 
     /// <summary>Icons are drawn on a 16×16 grid; the canvas keeps that box so a flat dash does not stretch.</summary>
     private static Canvas WrapInIconCanvas(Path iconPath) => new() { Width = 16, Height = 16, Children = { iconPath } };
-
-    /// <summary>One side of the tile: which way the money goes ("lei→€"), the rate, and the change since yesterday.</summary>
-    private sealed class SideRow
-    {
-        private readonly TextBlock directionText;
-        private readonly TextBlock rateText;
-        private readonly Path changeGlyph;
-        private readonly TextBlock changeText;
-        private readonly FrameworkElement changeGroup;
-        private bool hasChange;
-
-        public SideRow()
-        {
-            directionText = new TextBlock { FontSize = 9, FontWeight = FontWeights.SemiBold, MinWidth = 27, Margin = new Thickness(0, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
-            rateText = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-            changeGlyph = CreateIconPath(strokeThickness: 2.2);
-            changeText = new TextBlock { FontSize = 9.5, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
-            changeGroup = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Margin = new Thickness(3, 0, 0, 0),
-                Children =
-                {
-                    new Viewbox { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center, Child = WrapInIconCanvas(changeGlyph) },
-                    changeText,
-                },
-            };
-            Panel = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Height = SideRowHeight,
-                Children = { directionText, rateText, changeGroup },
-            };
-        }
-
-        public StackPanel Panel { get; }
-
-        public void ApplyColors(Color directionColor, Color rateColor)
-        {
-            directionText.Foreground = new SolidColorBrush(directionColor);
-            rateText.Foreground = new SolidColorBrush(rateColor);
-        }
-
-        public void SetDirection(string directionLabel) => directionText.Text = directionLabel;
-
-        public void ShowRate(string rateLabel, string? rateChange, Geometry changeGeometry, Color changeColor)
-        {
-            rateText.Text = rateLabel;
-            hasChange = rateChange is not null;
-            changeText.Text = rateChange ?? string.Empty;
-            changeGlyph.Data = changeGeometry;
-            var changeBrush = new SolidColorBrush(changeColor);
-            changeGlyph.Stroke = changeBrush;
-            changeText.Foreground = changeBrush;
-        }
-
-        /// <summary>The direction stays even when compact: it is what tells the two rates apart.</summary>
-        public void SetCompact(bool isCompact) =>
-            changeGroup.Visibility = isCompact || !hasChange ? Visibility.Collapsed : Visibility.Visible;
-    }
 }

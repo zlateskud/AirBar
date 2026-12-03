@@ -14,6 +14,12 @@ internal sealed class RatesSettings
     public bool IsBanksOnly { get; set; }
 
     public bool IsTileShown { get; set; } = true;
+
+    /// <summary>The office the user picked as theirs (its name on curs.md), or null.</summary>
+    public string? MyOfficeName { get; set; }
+
+    /// <summary>Whether the tile shows the user's office instead of the best office of the day.</summary>
+    public bool IsMyOfficeShown { get; set; }
 }
 
 /// <summary>

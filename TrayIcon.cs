@@ -181,6 +181,8 @@ internal sealed class TrayIcon : IDisposable
             currencyMenuEntries.Add(new ToolStripMenuItem(currency, null, (_, _) => ratesService.SelectCurrency(currency)));
         }
 
+        var bestOfficeMenuEntry = new ToolStripMenuItem("Best office", null, (_, _) => ratesService.SetMyOfficeShown(false));
+        var myOfficeMenuEntry = new ToolStripMenuItem("My office", null, (_, _) => ratesService.SetMyOfficeShown(true));
         var banksOnlyMenuEntry = new ToolStripMenuItem("Banks only");
         banksOnlyMenuEntry.Click += (_, _) => ratesService.SetBanksOnly(!ratesService.IsBanksOnly);
         var ratesMenuEntry = new ToolStripMenuItem("Exchange rates");
@@ -190,6 +192,9 @@ internal sealed class TrayIcon : IDisposable
         ratesMenuEntry.DropDownItems.Add(showTileMenuEntry);
         ratesMenuEntry.DropDownItems.Add(new ToolStripSeparator());
         ratesMenuEntry.DropDownItems.AddRange(currencyMenuEntries.ToArray());
+        ratesMenuEntry.DropDownItems.Add(new ToolStripSeparator());
+        ratesMenuEntry.DropDownItems.Add(bestOfficeMenuEntry);
+        ratesMenuEntry.DropDownItems.Add(myOfficeMenuEntry);
         ratesMenuEntry.DropDownItems.Add(new ToolStripSeparator());
         ratesMenuEntry.DropDownItems.Add(banksOnlyMenuEntry);
         ratesMenuEntry.DropDownOpening += (_, _) =>
@@ -201,6 +206,11 @@ internal sealed class TrayIcon : IDisposable
             }
 
             banksOnlyMenuEntry.Checked = ratesService.IsBanksOnly;
+            bestOfficeMenuEntry.Checked = !ratesService.IsMyOfficeShown;
+            myOfficeMenuEntry.Checked = ratesService.IsMyOfficeShown;
+            // Without a chosen office, the entry explains where to choose one.
+            myOfficeMenuEntry.Enabled = ratesService.MyOfficeName is not null;
+            myOfficeMenuEntry.Text = ratesService.MyOfficeName is null ? "My office (pick one with ☆ in the popup)" : $"My office: {ratesService.MyOfficeName}";
         };
         return ratesMenuEntry;
     }

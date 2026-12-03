@@ -15,6 +15,12 @@ internal sealed record OfficialRates(DateOnly Date, Dictionary<string, decimal> 
 /// <summary>One office's offer for the chosen currency, as the popup lists it.</summary>
 internal sealed record OfficeOffer(string Name, bool IsBank, decimal Rate);
 
+/// <summary>
+/// One office's two rates for the chosen currency, as on its exchange board, with its own change since yesterday
+/// (never one office compared with another, so the smaller-is-cumpărare, bigger-is-vânzare rule always holds).
+/// </summary>
+internal sealed record OfficeRates(string Name, bool IsBank, decimal Buy, decimal Sell, decimal? BuyChange, decimal? SellChange);
+
 /// <summary>The best rate of the day on one side (what you pay, or what you get), and who offers it.</summary>
 internal sealed record BestOffer(decimal Rate, string OfficeName, int OtherOfficesAtSameRate, decimal? NextBestRate);
 
@@ -65,4 +71,10 @@ internal sealed record RatesSnapshot(
     IReadOnlyList<RatesHistoryPoint> History,
     IReadOnlyList<OfficeOffer> CheapestSellers,
     IReadOnlyList<OfficeOffer> BestBuyers,
-    int OfficeCount);
+    int OfficeCount,
+    OfficeRates? ShownOffice,
+    bool IsMyOfficeShown,
+    string? MyOfficeName,
+    string? BestOfficeName,
+    IReadOnlyList<OfficeRates> BoardOffices,
+    IReadOnlyList<OfficeRates> AllOffices);

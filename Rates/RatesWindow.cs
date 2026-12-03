@@ -11,7 +11,7 @@ internal sealed class RatesWindow : PopupWindow
     private readonly RatesService ratesService;
 
     public RatesWindow(RatesService ratesService, TaskbarHost taskbarHost, RatesTile ratesTile)
-        : base(taskbarHost, ratesTile, "rates.html", "AirBar · Exchange rates", popupWidthDips: 392, popupHeightDips: 760)
+        : base(taskbarHost, ratesTile, "rates.html", "AirBar · Exchange rates", popupWidthDips: 392, popupHeightDips: 840)
     {
         this.ratesService = ratesService;
         ratesService.SnapshotChanged += _ => PushState();
@@ -28,6 +28,14 @@ internal sealed class RatesWindow : PopupWindow
                 break;
             case "banksOnly":
                 ratesService.SetBanksOnly(messageRoot.GetProperty("value").GetBoolean());
+                break;
+            case "myOffice":
+                ratesService.SetMyOffice(messageRoot.GetProperty("name").ValueKind == JsonValueKind.String
+                    ? messageRoot.GetProperty("name").GetString()
+                    : null);
+                break;
+            case "officeMode":
+                ratesService.SetMyOfficeShown(messageRoot.GetProperty("mine").GetBoolean());
                 break;
             case "refresh":
                 await ratesService.RefreshNowAsync();
