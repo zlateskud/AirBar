@@ -21,7 +21,9 @@ internal sealed record PlayerStatus(
     bool IsMuted,
     string AccentHex,
     string ArtworkUrl,
-    bool ArtworkIsLogo);
+    bool ArtworkIsLogo,
+    int NewReleaseCount,
+    string NewReleaseLabel);
 
 /// <summary>
 /// AirBar's mini player, embedded in the Windows taskbar (a child window of Shell_TrayWnd).
@@ -47,6 +49,7 @@ internal sealed class TaskbarWidget : IDisposable
     private static readonly Geometry PreviousGeometry = Geometry.Parse("M0,0 H1.8 V10 H0 Z M10,0 L2.8,5 L10,10 Z");
     private static readonly Geometry NextGeometry = Geometry.Parse("M8.2,0 H10 V10 H8.2 Z M0,0 L7.2,5 L0,10 Z");
     private static readonly double[] EqualizerRestHeights = [3, 5, 4];
+    private static readonly Color NewReleaseColor = Color.FromRgb(0xFF, 0x4F, 0x7A);
 
     private readonly Grid rootGrid;
     private readonly Border card;
@@ -65,7 +68,10 @@ internal sealed class TaskbarWidget : IDisposable
     private readonly DispatcherTimer placementTimer;
     private readonly DispatcherTimer equalizerTimer;
     private readonly DispatcherTimer volumeFlashTimer;
+    private readonly DispatcherTimer newReleaseFlashTimer;
+    private readonly Ellipse newReleaseDot;
     private readonly Random equalizerRandom = new();
+    private string lastFlashedReleaseLabel = string.Empty;
 
     private HwndSource? childSource;
     private IntPtr attachedTaskbarHandle;
@@ -114,9 +120,21 @@ internal sealed class TaskbarWidget : IDisposable
         };
         stationViewport = new Canvas { ClipToBounds = true, Height = StationRowHeight + 2, Children = { stationText } };
         stationViewport.SizeChanged += (_, _) => ResetMarquee();
+        // A quiet dot after the station name while there are new songs nobody has looked at yet.
+        newReleaseDot = new Ellipse
+        {
+            Width = 5,
+            Height = 5,
+            Margin = new Thickness(3, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Fill = new SolidColorBrush(NewReleaseColor),
+            Visibility = Visibility.Collapsed,
+        };
         var stationRow = new DockPanel { LastChildFill = true, Height = StationRowHeight };
         DockPanel.SetDock(equalizerPanel, Dock.Left);
+        DockPanel.SetDock(newReleaseDot, Dock.Right);
         stationRow.Children.Add(equalizerPanel);
+        stationRow.Children.Add(newReleaseDot);
         stationRow.Children.Add(stationViewport);
 
         // Row 2 — capsule with transport buttons
@@ -222,6 +240,13 @@ internal sealed class TaskbarWidget : IDisposable
             volumeFlashTimer.Stop();
             RenderStatus();
         };
+        newReleaseFlashTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        newReleaseFlashTimer.Tick += (_, _) =>
+        {
+            newReleaseFlashTimer.Stop();
+            ResetMarquee();
+            RenderStatus();
+        };
 
         ApplyTheme();
         RenderStatus();
@@ -275,8 +300,24 @@ internal sealed class TaskbarWidget : IDisposable
             volumeFlashTimer.Start();
         }
 
+        // Announce each new song once: swap the station name for "New · Artist – Song" for a few seconds.
+        bool hasNewReleaseToAnnounce = playerStatus.NewReleaseCount > 0
+            && !string.IsNullOrEmpty(playerStatus.NewReleaseLabel)
+            && playerStatus.NewReleaseLabel != lastFlashedReleaseLabel;
+        if (hasNewReleaseToAnnounce)
+        {
+            lastFlashedReleaseLabel = playerStatus.NewReleaseLabel;
+            newReleaseFlashTimer.Stop();
+            newReleaseFlashTimer.Start();
+        }
+
         RenderStatus();
-        if (hasStationChanged)
+        if (hasNewReleaseToAnnounce)
+        {
+            ResetMarquee();
+            StartMarquee();
+        }
+        else if (hasStationChanged)
         {
             ResetMarquee();
             if (rootGrid.IsMouseOver)
@@ -300,11 +341,14 @@ internal sealed class TaskbarWidget : IDisposable
         RenderSourceSwitch(playerStatus?.Source);
 
         bool isVolumeFlashing = playerStatus is not null && volumeFlashTimer.IsEnabled;
+        bool isNewReleaseFlashing = playerStatus is not null && !isVolumeFlashing && newReleaseFlashTimer.IsEnabled;
         string stationLabel = playerStatus is null
             ? "AirBar"
             : isVolumeFlashing
                 ? (playerStatus.IsMuted ? "Volume · muted" : $"Volume · {playerStatus.VolumePercent}%")
-                : playerStatus.StationTitle;
+                : isNewReleaseFlashing
+                    ? $"New · {lastFlashedReleaseLabel}"
+                    : playerStatus.StationTitle;
         if (stationText.Text != stationLabel)
         {
             stationText.Text = stationLabel;
@@ -314,12 +358,20 @@ internal sealed class TaskbarWidget : IDisposable
             }
         }
 
-        stationText.Foreground = new SolidColorBrush(isVolumeFlashing ? accentColor : PrimaryColor());
+        stationText.Foreground = new SolidColorBrush(isVolumeFlashing ? accentColor : isNewReleaseFlashing ? NewReleaseColor : PrimaryColor());
+        int newReleaseCount = playerStatus?.NewReleaseCount ?? 0;
+        newReleaseDot.Visibility = newReleaseCount > 0 && !isNewReleaseFlashing ? Visibility.Visible : Visibility.Collapsed;
 
         string trackLabel = playerStatus is null || string.IsNullOrEmpty(playerStatus.TrackLabel) ? "Live" : playerStatus.TrackLabel;
+        string newReleaseLine = newReleaseCount switch
+        {
+            0 => string.Empty,
+            1 => "\n1 new song · open the player's New tab",
+            _ => $"\n{newReleaseCount} new songs · open the player's New tab",
+        };
         rootGrid.ToolTip = playerStatus is null
             ? "AirBar"
-            : $"{playerStatus.StationTitle}\n{trackLabel}\nVolume {(playerStatus.IsMuted ? "muted" : playerStatus.VolumePercent + "%")}\n\n"
+            : $"{playerStatus.StationTitle}\n{trackLabel}\nVolume {(playerStatus.IsMuted ? "muted" : playerStatus.VolumePercent + "%")}{newReleaseLine}\n\n"
               + "Scroll: volume · Click: stations · Right-click: menu";
 
         bool isActive = playerStatus is not null && (playerStatus.IsPlaying || playerStatus.IsLoading);

@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -16,6 +17,7 @@ public sealed class WidgetWindow : Window
     private const double WidgetWidth = 372;
     private const double ScreenMargin = 12;
     private const double OffScreen = -32000;
+    private const int ReleaseWindowDays = 30;
 
     private static readonly string AppDataFolder =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AirBar");
@@ -231,6 +233,15 @@ public sealed class WidgetWindow : Window
         webView.Focus();
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
         {
+            // WPF may finish rescaling for the new monitor only now: put the popup back where it belongs.
+            NativeMethods.GetWindowRect(windowHandle, out NativeMethods.ScreenRect settledBounds);
+            if (isPopupShown && !isExpanded && (settledBounds.Left != popupLeftPixels || settledBounds.Bottom != popupTopPixels + popupHeightPixels))
+            {
+                isApplyingSize = true;
+                NativeMethods.MoveWindowAtomically(windowHandle, popupLeftPixels, popupTopPixels, popupWidthPixels, popupHeightPixels);
+                isApplyingSize = false;
+            }
+
             Activate();
             webView.Focus();
         });
@@ -270,6 +281,15 @@ public sealed class WidgetWindow : Window
         string pageFolder = Path.Combine(AppContext.BaseDirectory, "wwwroot");
         browserCore.SetVirtualHostNameToFolderMapping(VirtualHostName, pageFolder, CoreWebView2HostResourceAccessKind.Allow);
         browserCore.WebMessageReceived += HandlePageMessage;
+        // Links (a video's "Open on YouTube", the YouTube player's own logo) open in the default browser, never in a WebView popup.
+        browserCore.NewWindowRequested += (_, newWindowEventArgs) =>
+        {
+            newWindowEventArgs.Handled = true;
+            if (Uri.TryCreate(newWindowEventArgs.Uri, UriKind.Absolute, out Uri? requestedUri) && requestedUri.Scheme == Uri.UriSchemeHttps)
+            {
+                Process.Start(new ProcessStartInfo(requestedUri.AbsoluteUri) { UseShellExecute = true });
+            }
+        };
         browserCore.Navigate($"https://{VirtualHostName}/index.html");
     }
 
@@ -322,7 +342,9 @@ public sealed class WidgetWindow : Window
         IsMuted: messageRoot.GetProperty("isMuted").GetBoolean(),
         AccentHex: messageRoot.GetProperty("accentHex").GetString() ?? string.Empty,
         ArtworkUrl: messageRoot.GetProperty("artworkUrl").GetString() ?? string.Empty,
-        ArtworkIsLogo: messageRoot.GetProperty("artworkIsLogo").GetBoolean());
+        ArtworkIsLogo: messageRoot.GetProperty("artworkIsLogo").GetBoolean(),
+        NewReleaseCount: messageRoot.TryGetProperty("newReleaseCount", out JsonElement newReleaseCountElement) ? newReleaseCountElement.GetInt32() : 0,
+        NewReleaseLabel: messageRoot.TryGetProperty("newReleaseLabel", out JsonElement newReleaseLabelElement) ? newReleaseLabelElement.GetString() ?? string.Empty : string.Empty);
 
     private async Task RelayFetchAsync(JsonElement messageRoot)
     {
@@ -331,9 +353,13 @@ public sealed class WidgetWindow : Window
         string targetUrl = messageRoot.GetProperty("url").GetString() ?? string.Empty;
         try
         {
-            string? fetchedText = kind == "icy"
-                ? await NetworkBridge.ReadStreamTitleAsync(targetUrl)
-                : await NetworkBridge.GetCatalogTextAsync(targetUrl);
+            string? fetchedText = kind switch
+            {
+                "icy" => await NetworkBridge.ReadStreamTitleAsync(targetUrl),
+                "youtubeFeed" => await NetworkBridge.GetYoutubeFeedJsonAsync(targetUrl, ReleaseWindowDays),
+                "youtubeChannel" => await NetworkBridge.ResolveYoutubeChannelJsonAsync(targetUrl),
+                _ => await NetworkBridge.GetCatalogTextAsync(targetUrl),
+            };
             PostToPage(new { type = "fetched", requestId, ok = true, text = fetchedText });
         }
         catch (Exception fetchException)
@@ -352,6 +378,12 @@ public sealed class WidgetWindow : Window
 
     private void ApplyRequestedSize(double requestedHeight, bool shouldExpand)
     {
+        if (windowHandle != IntPtr.Zero && IsVisible)
+        {
+            ApplyRequestedSizeInPixels(requestedHeight, shouldExpand);
+            return;
+        }
+
         isApplyingSize = true;
         try
         {
@@ -375,6 +407,50 @@ public sealed class WidgetWindow : Window
             }
 
             MoveAndResize(Left, newTop, Width, requestedHeight);
+            PostToPage(new { type = "layout", growsUp = isExpanded && isGrowingUp });
+        }
+        finally
+        {
+            isApplyingSize = false;
+        }
+    }
+
+    /// <summary>
+    /// Grows or shrinks the player in physical pixels of the monitor it is on. WPF's Left/Top (DIPs) can still carry
+    /// the previous monitor's scaling right after a move between monitors with different DPI, which shifted the popup.
+    /// </summary>
+    private void ApplyRequestedSizeInPixels(double requestedHeight, bool shouldExpand)
+    {
+        isApplyingSize = true;
+        try
+        {
+            double monitorScale = Math.Max(1, NativeMethods.GetDpiForWindow(windowHandle)) / 96.0;
+            NativeMethods.GetWindowRect(windowHandle, out NativeMethods.ScreenRect windowBounds);
+            System.Drawing.Rectangle workAreaPixels = System.Windows.Forms.Screen.FromHandle(windowHandle).WorkingArea;
+            if (!shouldExpand)
+            {
+                compactHeight = requestedHeight;
+            }
+
+            int requestedHeightPixels = (int)Math.Round(requestedHeight * monitorScale);
+            int compactHeightPixels = (int)Math.Round(compactHeight * monitorScale);
+            int marginPixels = (int)Math.Round(ScreenMargin * monitorScale);
+            int barTopPixels = isExpanded && isGrowingUp ? windowBounds.Bottom - compactHeightPixels : windowBounds.Top;
+            if (shouldExpand && !isExpanded)
+            {
+                isGrowingUp = barTopPixels + requestedHeightPixels > workAreaPixels.Bottom - marginPixels;
+            }
+
+            isExpanded = shouldExpand;
+            int newTopPixels = isExpanded && isGrowingUp ? barTopPixels + compactHeightPixels - requestedHeightPixels : barTopPixels;
+            bool isOnScreen = !isTaskbarMode || isPopupShown;
+            if (isOnScreen)
+            {
+                newTopPixels = Math.Clamp(newTopPixels, workAreaPixels.Top, Math.Max(workAreaPixels.Top, workAreaPixels.Bottom - requestedHeightPixels));
+            }
+
+            NativeMethods.MoveWindowAtomically(windowHandle, windowBounds.Left, newTopPixels,
+                (int)Math.Round(Width * monitorScale), requestedHeightPixels);
             PostToPage(new { type = "layout", growsUp = isExpanded && isGrowingUp });
         }
         finally

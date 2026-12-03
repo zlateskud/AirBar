@@ -177,6 +177,8 @@ function publishStatus() {
   publishStatusTimer = setTimeout(() => {
     if (!currentStation) return;
     const artworkUrl = (currentTrack && currentTrack.artworkUrl) || currentStation.logoUrl;
+    const newReleaseSummary = typeof readNewReleaseSummary === 'function' ? readNewReleaseSummary() : { count: 0, label: '' };
+    const songStatus = isSongActive() ? readSongStatus() : {};
     postToHost({
       type: 'status',
       stationTitle: currentStation.title,
@@ -189,6 +191,9 @@ function publishStatus() {
       accentHex: currentStation.accentHex || '#3a3a44',
       artworkUrl,
       artworkIsLogo: !(currentTrack && currentTrack.artworkUrl) && !currentStation.logoIsArtwork,
+      newReleaseCount: newReleaseSummary.count,
+      newReleaseLabel: newReleaseSummary.label,
+      ...songStatus,
     });
   }, 30);
 }
@@ -362,7 +367,13 @@ function showTrackText(text, isError = false) {
   });
 }
 
+/** True while a song from the New tab is playing (or paused) in place of the radio. */
+function isSongActive() {
+  return typeof playingRelease !== 'undefined' && playingRelease !== null;
+}
+
 function renderCurrentStation() {
+  if (isSongActive()) return;
   const station = currentStation;
   ui.stationName.textContent = station.title;
   ui.sourceDot.className = `source-dot ${station.source}`;
@@ -373,6 +384,7 @@ function renderCurrentStation() {
 }
 
 function renderTrack() {
+  if (isSongActive()) return;
   const station = currentStation;
   if (currentTrack && currentTrack.artworkUrl) setArtwork(currentTrack.artworkUrl, false);
   else setArtwork(station.logoUrl, !station.logoIsArtwork);
@@ -391,7 +403,8 @@ function flashStationLine(text) {
   clearTimeout(flashTimer);
   flashTimer = setTimeout(() => {
     ui.stationLine.classList.remove('is-flash');
-    if (currentStation) ui.stationName.textContent = currentStation.title;
+    if (isSongActive()) ui.stationName.textContent = playingRelease.song;
+    else if (currentStation) ui.stationName.textContent = currentStation.title;
   }, 1100);
 }
 
@@ -485,6 +498,7 @@ function selectStation(station, { autoplay }) {
 
 function startPlayback() {
   if (!currentStation) return;
+  if (typeof pauseVideoForRadio === 'function') pauseVideoForRadio();
   wantsPlayback = true;
   playerState.wasPlaying = true;
   savePlayerState();
@@ -535,11 +549,19 @@ function stopPlayback({ rememberStopped = true } = {}) {
 }
 
 function togglePlayback() {
+  if (isSongActive()) {
+    toggleSong();
+    return;
+  }
   if (wantsPlayback) stopPlayback();
   else startPlayback();
 }
 
 function stepStation(direction) {
+  if (isSongActive()) {
+    stepSong(direction);
+    return;
+  }
   if (!currentStation) return;
   // Stay on the current side (Record or Kiss); within it, favourites first when the current station is one.
   const sourceFavoriteStations = playerState.favoriteKeys
@@ -581,7 +603,7 @@ ui.radioAudio.addEventListener('ended', handleStreamFailure);
 /* ───────────── media session ───────────── */
 
 function updateMediaSession(trackLabel) {
-  if (!('mediaSession' in navigator) || !currentStation) return;
+  if (!('mediaSession' in navigator) || !currentStation || isSongActive()) return;
   const artworkUrl = (currentTrack && currentTrack.artworkUrl) || (currentStation.logoIsArtwork ? currentStation.logoUrl : '');
   navigator.mediaSession.metadata = new MediaMetadata({
     title: trackLabel || currentStation.title,
@@ -592,9 +614,9 @@ function updateMediaSession(trackLabel) {
 }
 
 if ('mediaSession' in navigator) {
-  navigator.mediaSession.setActionHandler('play', startPlayback);
-  navigator.mediaSession.setActionHandler('pause', () => stopPlayback());
-  navigator.mediaSession.setActionHandler('stop', () => stopPlayback());
+  navigator.mediaSession.setActionHandler('play', () => (isSongActive() ? resumeSong() : startPlayback()));
+  navigator.mediaSession.setActionHandler('pause', () => (isSongActive() ? pauseSong() : stopPlayback()));
+  navigator.mediaSession.setActionHandler('stop', () => (isSongActive() ? pauseSong() : stopPlayback()));
   navigator.mediaSession.setActionHandler('previoustrack', () => stepStation(-1));
   navigator.mediaSession.setActionHandler('nexttrack', () => stepStation(1));
 }
@@ -611,6 +633,7 @@ function applyVolume() {
   ui.volumeValue.textContent = String(Math.round(shownLevel * 100));
   document.body.classList.toggle('is-muted', playerState.isMuted || volumeLevel === 0);
   document.body.classList.toggle('is-quiet', volumeLevel < 0.45);
+  if (typeof syncVideoVolume === 'function') syncVideoVolume();
   publishStatus();
 }
 
@@ -726,8 +749,20 @@ function setActiveTab(tabName) {
   playerState.activeTab = tabName;
   savePlayerState();
   positionTabIndicator();
-  renderStationRows();
+  applyTabView();
   ui.stationScroller.scrollTop = 0;
+  if (isExpanded) requestPlayerHeight();
+}
+
+/** Stations (★ / Record / Kiss FM) share the search and the station list; New has its own view. */
+function applyTabView() {
+  const isReleasesTab = playerState.activeTab === 'releases';
+  document.body.classList.toggle('is-releases', isReleasesTab);
+  if (isReleasesTab) {
+    if (isExpanded && typeof handleReleasesTabShown === 'function') handleReleasesTabShown();
+  } else {
+    renderStationRows();
+  }
 }
 
 function scrollCurrentRowIntoView() {
@@ -738,21 +773,27 @@ function scrollCurrentRowIntoView() {
 function setExpanded(shouldExpand) {
   isExpanded = shouldExpand;
   if (isExpanded) {
-    if (currentStation && playerState.activeTab !== 'favorites') playerState.activeTab = currentStation.source;
-    renderStationRows();
+    const keepsOwnTab = playerState.activeTab === 'favorites' || playerState.activeTab === 'releases';
+    if (currentStation && !keepsOwnTab) playerState.activeTab = currentStation.source;
+    applyTabView();
   } else {
     ui.searchInput.value = '';
     ui.searchInput.blur();
   }
   document.body.classList.toggle('is-expanded', isExpanded);
-  postToHost({ type: 'resize', height: isExpanded ? BAR_HEIGHT + PANEL_HEIGHT : BAR_HEIGHT, expanded: isExpanded });
-  if (!hostBridge) document.body.style.height = `${isExpanded ? BAR_HEIGHT + PANEL_HEIGHT : BAR_HEIGHT}px`;
+  requestPlayerHeight();
   if (isExpanded) {
     requestAnimationFrame(() => {
       positionTabIndicator();
       scrollCurrentRowIntoView();
     });
   }
+}
+
+function requestPlayerHeight() {
+  const playerHeight = isExpanded ? BAR_HEIGHT + PANEL_HEIGHT : BAR_HEIGHT;
+  postToHost({ type: 'resize', height: playerHeight, expanded: isExpanded });
+  if (!hostBridge) document.body.style.height = `${playerHeight}px`;
 }
 
 function toggleFavorite(stationKey) {
@@ -839,6 +880,11 @@ ui.hideButton.addEventListener('click', () => {
 
 document.addEventListener('keydown', (keyEvent) => {
   const isTypingInSearch = document.activeElement === ui.searchInput;
+  const isTypingElsewhere = !isTypingInSearch && document.activeElement && document.activeElement.matches('input, textarea');
+  if (isTypingElsewhere) {
+    if (keyEvent.key === 'Escape') document.activeElement.blur();
+    return;
+  }
 
   if (isTypingInSearch) {
     if (keyEvent.key === 'ArrowDown' || keyEvent.key === 'ArrowUp') {
@@ -883,6 +929,7 @@ document.addEventListener('keydown', (keyEvent) => {
       toggleMute();
       break;
     case 'Escape':
+      if (typeof handleReleasesEscape === 'function' && handleReleasesEscape()) break;
       if (isExpanded) setExpanded(false);
       else postToHost({ type: 'hide' });
       break;
@@ -890,6 +937,7 @@ document.addEventListener('keydown', (keyEvent) => {
       break;
     default:
       if (keyEvent.key.length === 1 && !keyEvent.ctrlKey && !keyEvent.altKey && !keyEvent.metaKey) {
+        if (playerState.activeTab === 'releases') setActiveTab(currentStation ? currentStation.source : 'kiss');
         if (!isExpanded) setExpanded(true);
         ui.searchInput.focus();
       }

@@ -12,6 +12,7 @@
 
       <div class="art" id="art">
         <img id="artImage" alt="" draggable="false">
+        <div class="art-video" aria-hidden="true"><div id="videoPlayer"></div></div>
         <div class="eq" aria-hidden="true"><i></i><i></i><i></i></div>
       </div>
 
@@ -63,6 +64,7 @@
           </button>
           <button class="tab" data-tab="record" role="tab">Record <span class="tab-count" id="recordCount"></span></button>
           <button class="tab" data-tab="kiss" role="tab">Kiss FM <span class="tab-count" id="kissCount"></span></button>
+          <button class="tab" data-tab="releases" role="tab" title="New songs from YouTube">New <span class="new-badge" id="newReleaseBadge"></span></button>
           <span class="tab-indicator" id="tabIndicator"></span>
         </div>
         <button class="hide-button" id="hideButton" title="Hide (Esc)">
@@ -77,10 +79,74 @@
         <ul class="station-rows" id="stationRows"></ul>
         <p class="empty-note" id="emptyNote"></p>
       </div>
+
+      <div class="releases" id="releases">
+        <div class="video-frame" id="videoFrame">
+          <div class="video-meta">
+            <div class="video-text">
+              <div class="video-title" id="videoTitle"></div>
+              <div class="video-artist" id="videoArtist"></div>
+            </div>
+            <a class="video-open" id="videoOpen" href="#" target="_blank" rel="noopener" title="Open on YouTube">
+              <svg viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg>
+            </a>
+            <button class="video-close" id="videoClose" title="Back to radio">
+              <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+              Radio
+            </button>
+          </div>
+        </div>
+
+        <div class="release-toolbar" id="releaseToolbar">
+          <div class="release-filters" id="releaseFilters">
+            <button class="chip" data-filter="all">All <span id="allReleaseCount"></span></button>
+            <button class="chip" data-filter="following">Following <span id="followingReleaseCount"></span></button>
+            <button class="chip" data-filter="labels">Labels <span id="labelReleaseCount"></span></button>
+          </div>
+          <div class="release-sort" id="releaseSort" role="group" aria-label="Sort">
+            <button data-sort="newest">Newest</button>
+            <button data-sort="popular">Popular</button>
+          </div>
+        </div>
+        <div class="release-caption">
+          <span id="releaseCaption">Last 30 days</span>
+          <button class="follow-toggle" id="followToggle">
+            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            Follow artist
+          </button>
+        </div>
+
+        <div class="release-scroller" id="releaseScroller">
+          <ul class="release-rows" id="releaseRows"></ul>
+          <p class="empty-note" id="releaseEmptyNote"></p>
+        </div>
+
+        <div class="follow-panel" id="followPanel">
+          <form class="follow-form" id="followForm">
+            <label for="followLink">Follow an artist — paste any YouTube link of theirs</label>
+            <div class="follow-input-row">
+              <input id="followLink" type="text" placeholder="youtube.com/watch?v=… or @artist" spellcheck="false" autocomplete="off">
+              <button type="submit" id="followSubmit">Follow</button>
+            </div>
+            <p class="follow-message" id="followMessage"></p>
+          </form>
+          <div class="channel-group">
+            <div class="channel-group-title">Following</div>
+            <ul class="channel-rows" id="followedChannelRows"></ul>
+          </div>
+          <div class="channel-group">
+            <div class="channel-group-title">Labels watched</div>
+            <ul class="channel-rows" id="labelChannelRows"></ul>
+          </div>
+          <p class="follow-note">Only songs are kept: Shorts, live clips, mixes and announcements are skipped.</p>
+          <button class="follow-done" id="followDone">Done</button>
+        </div>
+      </div>
     </section>
   </div>
 
   <audio id="radioAudio" preload="none"></audio>
   <script src="app.js"></script>
+  <script src="releases.js"></script>
 </body>
 </html>

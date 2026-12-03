@@ -25,6 +25,7 @@ It plays every station of [Radio Record](https://www.radiorecord.ru/) (117+) and
 - **Volume from the mouse wheel.** Hover and scroll. A thin line along the bottom shows the level, tinted in the colour of the station that is playing.
 - **Full player on click.** It shows cover art, the track that is playing, a volume slider and every station, with search and ★ favourites. When the current station is a favourite, ◀ ▶ cycle only through that side's favourites.
 - **Station colours.** The equalizer, the volume line and the active R / K take the colour of the station that is playing, kept vivid on both light and dark taskbars.
+- **New songs.** The player's **New** tab lists the latest songs from Romanian and Moldovan music labels (Global Records, Universal Music Romania, MediaPro Music, Roton) and from artists you follow. You can follow an artist by pasting any YouTube link of theirs. You can sort by newest or most viewed, and a click plays the full song through the player like a station: the bar and the taskbar widget show it, ⏯ ⏮ ⏭ control it, and the YouTube player sits small in the cover tile. When a song ends the next one plays, and after the last one the radio picks up again. Shorts, live clips and mixes are left out. A small dot on the taskbar widget tells you when something new has come out.
 - **Live "now playing" and cover art** from each broadcaster's own API, with ICY stream metadata as a fallback.
 - **Remembers everything:** last station, volume, favourites and window position.
 - **Keyboard shortcuts** in the player: `Space` play/pause, `←` `→` station, `↑` `↓` volume, `M` mute, type to search, `Esc` close.
@@ -66,7 +67,8 @@ To have it start automatically, right-click the widget and choose **Start with W
 |---|---|
 | `TaskbarWidget.cs` | The mini player: a WPF `HwndSource` created as a child window of `Shell_TrayWnd`, with per-pixel transparency. It finds the free slot between other embedded widgets and the Start button, and re-attaches itself if Explorer restarts. |
 | `WidgetWindow.cs` | The full player: a borderless WPF window that hosts **WebView2**. The UI is plain HTML/CSS/JS in `wwwroot/`, and audio is played by Chromium's `<audio>` element. In taskbar mode the window is parked off screen rather than hidden, because WebView2 does not start media in a page that has never been visible. |
-| `NetworkBridge.cs` | Fetches what the page can't fetch itself: the Radio Record API sends no CORS headers, and ICY titles are read from the raw stream. Requests are limited to an allow-list of hosts. |
+| `NetworkBridge.cs` | Fetches what the page can't fetch itself: the Radio Record API sends no CORS headers, and ICY titles are read from the raw stream. It also reads YouTube channel feeds for new songs (public RSS, no API key) and drops Shorts by checking whether `/shorts/<id>` answers or redirects. Requests are limited to an allow-list of hosts. |
+| `wwwroot/releases.js` | The New tab: which channels to watch, turning upload titles into artist and song, the "new" badge and taskbar dot, following artists, and the embedded YouTube player. |
 | `wwwroot/app.js` | The station catalogue (cached for 12 h), playback with reconnect and fallback bitrates, now-playing polling, favourites and the volume curve. It pushes a compact status to the taskbar widget. |
 
 Run with `AIRBAR_DEVTOOLS=1` to enable the WebView2 DevTools.
