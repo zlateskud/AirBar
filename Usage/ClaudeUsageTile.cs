@@ -14,14 +14,14 @@ namespace AirBar.Usage;
 ///   5h    ▬▬▬▭▭ 33% · 2h
 ///   7d    ▬▬▬▭▭ 33% · 4d
 ///   Fable ▭▭▭▭▭  0% · 4d   (a model's own weekly limit, when Anthropic reports one)
-/// Bars warn in amber from 70% or when the current pace would hit the session limit before it resets,
-/// in red from 90%.
+/// Bars warn in amber from 60% or when the current pace would hit the session limit before it resets,
+/// in red from 75%.
 /// </summary>
 internal sealed class ClaudeUsageTile : ITaskbarTile
 {
     private const double CardCornerRadius = 8;
-    private const double WarningPercent = 70;
-    private const double CriticalPercent = 90;
+    private const double WarningPercent = 60;
+    private const double CriticalPercent = 75;
     private static readonly CultureInfo TimeCulture = CultureInfo.GetCultureInfo("en-GB");
 
     private readonly Grid rootGrid;
