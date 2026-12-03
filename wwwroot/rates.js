@@ -82,7 +82,8 @@ function currencySymbol(currency) {
 /** A trend arrow and the size of the move; empty when there is nothing to compare with. */
 function changeHtml(rateChange, decimals) {
   if (rateChange === null || rateChange === undefined) return '';
-  const changeDirection = Math.sign(rateChange);
+  const changeDirection = Math.sign(Number(rateChange.toFixed(decimals)));
+  if (changeDirection === 0) return '<span class="change is-flat" title="same as yesterday">same</span>';
   const directionName = changeDirection > 0 ? 'up' : changeDirection < 0 ? 'down' : 'flat';
   const iconName = changeDirection > 0 ? 'trendUp' : changeDirection < 0 ? 'trendDown' : 'trendFlat';
   const spokenChange = changeDirection > 0 ? 'up' : changeDirection < 0 ? 'down' : 'unchanged';

@@ -196,14 +196,17 @@ internal sealed class RatesTile : ITaskbarTile
         sellText.Text = FormatRate(shownOffice.Sell, decimals);
         separatorText.Visibility = Visibility.Visible;
 
-        // The change of what a euro costs at this office, since yesterday.
-        int changeDirection = shownOffice.SellChange is null ? 0 : Math.Sign(shownOffice.SellChange.Value);
+        // The change of what a euro costs at this office, since yesterday. An unchanged rate shows nothing
+        // rather than a flat dash and ".00", which read as a minus sign.
+        decimal? sellChange = shownOffice.SellChange is null ? null : Math.Round(shownOffice.SellChange.Value, decimals);
+        bool isChangeShown = !isCompact && sellChange is not null && sellChange.Value != 0;
+        int changeDirection = isChangeShown ? Math.Sign(sellChange!.Value) : 0;
         Color changeColor = DirectionColor(changeDirection);
         changeGlyph.Data = changeDirection > 0 ? TrendUpGeometry : changeDirection < 0 ? TrendDownGeometry : TrendFlatGeometry;
         changeGlyph.Stroke = new SolidColorBrush(changeColor);
         changeText.Foreground = new SolidColorBrush(changeColor);
-        changeText.Text = shownOffice.SellChange is null ? string.Empty : FormatChange(shownOffice.SellChange.Value, decimals);
-        changeGroup.Visibility = isCompact || shownOffice.SellChange is null ? Visibility.Collapsed : Visibility.Visible;
+        changeText.Text = isChangeShown ? FormatChange(sellChange!.Value, decimals) : string.Empty;
+        changeGroup.Visibility = isChangeShown ? Visibility.Visible : Visibility.Collapsed;
 
         officeText.Text = shownOffice.Name;
         myOfficeStar.Visibility = ratesSnapshot.IsMyOfficeShown ? Visibility.Visible : Visibility.Collapsed;
@@ -248,6 +251,13 @@ internal sealed class RatesTile : ITaskbarTile
         tooltipBuilder.Append("cumpărare ").Append(FormatRate(shownOffice.Buy, decimals))
             .Append(" · vânzare ").Append(FormatRate(shownOffice.Sell, decimals)).AppendLine();
         tooltipBuilder.Append($"You give {FormatRate(shownOffice.Sell, decimals)} lei for 1 {currencySymbol}, or get {FormatRate(shownOffice.Buy, decimals)} lei for 1 {currencySymbol}.").AppendLine();
+        if (shownOffice.SellChange is not null)
+        {
+            decimal sellChange = Math.Round(shownOffice.SellChange.Value, decimals);
+            tooltipBuilder.Append(sellChange == 0
+                ? "Vânzare same as yesterday."
+                : $"Vânzare {(sellChange > 0 ? "up" : "down")} {FormatRate(Math.Abs(sellChange), decimals)} since yesterday.").AppendLine();
+        }
         if (ratesSnapshot.IsMyOfficeShown && ratesSnapshot.BestOfficeName is not null && ratesSnapshot.BestOfficeName != shownOffice.Name
             && ratesSnapshot.BoardOffices.Count > 0 && ratesSnapshot.BoardOffices[0].Sell < shownOffice.Sell)
         {
