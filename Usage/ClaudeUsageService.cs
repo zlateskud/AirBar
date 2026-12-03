@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,13 +8,19 @@ using System.Windows.Threading;
 
 namespace AirBar.Usage;
 
-/// <summary>What the Claude tile shows: the latest reading, how fresh it is, and where the session is heading.</summary>
+/// <summary>One reading of the 5-hour session, for the popup's chart.</summary>
+internal sealed record UsageHistoryPoint(DateTimeOffset ReadAt, double Percent);
+
+/// <summary>What the Claude tile and its popup show: the latest reading, how fresh it is, and where the session is heading.</summary>
 internal sealed record ClaudeUsageSnapshot(
     ClaudeUsageReading? Reading,
     DateTimeOffset? ReadAt,
     UsageProblem Problem,
+    string? ProblemText,
     bool IsStale,
-    DateTimeOffset? SessionLimitProjectedAt);
+    DateTimeOffset? SessionLimitProjectedAt,
+    double? SessionPercentPerHour,
+    IReadOnlyList<UsageHistoryPoint> SessionHistory);
 
 internal sealed class ClaudeUsageSettings
 {
@@ -24,11 +29,15 @@ internal sealed class ClaudeUsageSettings
 
 /// <summary>
 /// Asks for Claude usage every 3 minutes (10 after a 429), keeps the last good reading when a request fails,
-/// and projects when the 5-hour session would run out at the current pace.
-/// Runs on the UI thread, like the rates service.
+/// remembers the current 5-hour session's readings for the chart, and projects when the session would run out
+/// at the pace of the last hour. Runs on the UI thread, like the rates service.
 /// </summary>
 internal sealed class ClaudeUsageService
 {
+    public const double WarningPercent = 60;
+    public const double CriticalPercent = 75;
+
+    private const int SessionHistoryLimit = 150;
     private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan RateLimitedPause = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(15);
@@ -38,7 +47,7 @@ internal sealed class ClaudeUsageService
 
     private readonly ClaudeUsageClient usageClient = new();
     private readonly DispatcherTimer pollTimer;
-    private readonly List<(DateTimeOffset ReadAt, double Percent)> sessionReadings = [];
+    private readonly List<UsageHistoryPoint> sessionHistory = [];
     private readonly string settingsPath;
     private readonly ClaudeUsageSettings usageSettings;
     private DateTimeOffset? sessionResetsAt;
@@ -51,7 +60,7 @@ internal sealed class ClaudeUsageService
         usageSettings = ReadSettings(settingsPath);
         pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         pollTimer.Tick += async (_, _) => await PollIfDueAsync();
-        CurrentSnapshot = new ClaudeUsageSnapshot(null, null, UsageProblem.None, IsStale: false, null);
+        CurrentSnapshot = new ClaudeUsageSnapshot(null, null, UsageProblem.None, null, IsStale: false, null, null, []);
     }
 
     public event Action<ClaudeUsageSnapshot>? SnapshotChanged;
@@ -59,6 +68,8 @@ internal sealed class ClaudeUsageService
     public ClaudeUsageSnapshot CurrentSnapshot { get; private set; }
 
     public bool IsTileShown => usageSettings.IsTileShown;
+
+    public bool IsPolling => isPolling;
 
     public void Start()
     {
@@ -79,7 +90,7 @@ internal sealed class ClaudeUsageService
         }
     }
 
-    /// <summary>A click on the tile: ask now, unless Anthropic just asked us to slow down.</summary>
+    /// <summary>Ask now, unless Anthropic just asked us to slow down.</summary>
     public Task RefreshNowAsync()
     {
         if (CurrentSnapshot.Problem != UsageProblem.RateLimited)
@@ -89,6 +100,17 @@ internal sealed class ClaudeUsageService
 
         return PollIfDueAsync();
     }
+
+    public static string? DescribeProblem(UsageProblem usageProblem) => usageProblem switch
+    {
+        UsageProblem.NotSignedIn => "Sign in to Claude Code to see usage.",
+        UsageProblem.SignInExpired => "The sign-in has expired; using Claude Code renews it.",
+        UsageProblem.SignInRejected => "Anthropic did not accept the sign-in; sign in to Claude Code again.",
+        UsageProblem.RateLimited => "Anthropic asked to slow down; trying again in 10 minutes.",
+        UsageProblem.Unreachable => "Couldn’t reach Anthropic; trying again shortly.",
+        UsageProblem.UnexpectedReply => "Anthropic answered in an unexpected way.",
+        _ => null,
+    };
 
     private async Task PollIfDueAsync()
     {
@@ -107,14 +129,23 @@ internal sealed class ClaudeUsageService
             if (usageReading is not null)
             {
                 RememberSessionReading(usageReading.Session, now);
-                Publish(new ClaudeUsageSnapshot(usageReading, now, UsageProblem.None, IsStale: false, ProjectSessionLimit(usageReading.Session, now)));
+                double? percentPerHour = SessionPercentPerHour(usageReading.Session, now);
+                Publish(new ClaudeUsageSnapshot(
+                    usageReading,
+                    now,
+                    UsageProblem.None,
+                    null,
+                    IsStale: false,
+                    ProjectSessionLimit(usageReading.Session, percentPerHour, now),
+                    percentPerHour,
+                    sessionHistory.ToArray()));
             }
             else
             {
                 // Keep showing the last good numbers, marked stale once they are old.
                 ClaudeUsageSnapshot lastSnapshot = CurrentSnapshot;
                 bool isStale = lastSnapshot.ReadAt is null || now - lastSnapshot.ReadAt >= StaleAfter;
-                Publish(lastSnapshot with { Problem = usageProblem, IsStale = isStale });
+                Publish(lastSnapshot with { Problem = usageProblem, ProblemText = DescribeProblem(usageProblem), IsStale = isStale });
             }
         }
         finally
@@ -140,35 +171,48 @@ internal sealed class ClaudeUsageService
             return;
         }
 
-        // A new 5-hour window starts the pace over.
-        if (sessionLimit.ResetsAt != sessionResetsAt || (sessionReadings.Count > 0 && sessionLimit.Percent < sessionReadings[^1].Percent))
+        // A new 5-hour window (another reset time, or usage that went down) starts the chart and the pace over.
+        bool hasWindowChanged = sessionLimit.ResetsAt != sessionResetsAt
+            || (sessionHistory.Count > 0 && sessionLimit.Percent < sessionHistory[^1].Percent);
+        if (hasWindowChanged)
         {
-            sessionReadings.Clear();
+            sessionHistory.Clear();
             sessionResetsAt = sessionLimit.ResetsAt;
         }
 
-        sessionReadings.Add((now, sessionLimit.Percent));
-        sessionReadings.RemoveAll(sessionReading => now - sessionReading.ReadAt > PaceWindow);
+        sessionHistory.Add(new UsageHistoryPoint(now, sessionLimit.Percent));
+        if (sessionHistory.Count > SessionHistoryLimit)
+        {
+            sessionHistory.RemoveAt(0);
+        }
     }
 
-    /// <summary>When the session reaches 100% at the pace of the last hour, if that comes before it resets.</summary>
-    private DateTimeOffset? ProjectSessionLimit(UsageLimit? sessionLimit, DateTimeOffset now)
+    /// <summary>How fast the session has been filling over the last hour, in percent per hour.</summary>
+    private double? SessionPercentPerHour(UsageLimit? sessionLimit, DateTimeOffset now)
     {
-        if (sessionLimit?.ResetsAt is null || sessionReadings.Count < 2)
+        if (sessionLimit is null)
         {
             return null;
         }
 
-        (DateTimeOffset firstReadAt, double firstPercent) = sessionReadings[0];
-        TimeSpan paceSpan = now - firstReadAt;
-        double percentGained = sessionLimit.Percent - firstPercent;
-        if (paceSpan < ShortestPaceSpan || percentGained <= 0)
+        UsageHistoryPoint? paceStart = sessionHistory.Find(historyPoint => now - historyPoint.ReadAt <= PaceWindow);
+        if (paceStart is null || now - paceStart.ReadAt < ShortestPaceSpan)
         {
             return null;
         }
 
-        double percentPerMinute = percentGained / paceSpan.TotalMinutes;
-        DateTimeOffset projectedLimitAt = now + TimeSpan.FromMinutes((100 - sessionLimit.Percent) / percentPerMinute);
+        return Math.Max(0, (sessionLimit.Percent - paceStart.Percent) / (now - paceStart.ReadAt).TotalHours);
+    }
+
+    /// <summary>When the session reaches 100% at the current pace, if that comes before it resets.</summary>
+    private static DateTimeOffset? ProjectSessionLimit(UsageLimit? sessionLimit, double? percentPerHour, DateTimeOffset now)
+    {
+        if (sessionLimit?.ResetsAt is null || percentPerHour is not > 0)
+        {
+            return null;
+        }
+
+        DateTimeOffset projectedLimitAt = now + TimeSpan.FromHours((100 - sessionLimit.Percent) / percentPerHour.Value);
         return projectedLimitAt < sessionLimit.ResetsAt ? projectedLimitAt : null;
     }
 

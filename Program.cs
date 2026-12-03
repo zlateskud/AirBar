@@ -32,10 +32,11 @@ public static class Program
         taskbarHost.SetTileShown(claudeUsageTile, claudeUsageService.IsTileShown);
         taskbarHost.SetTileShown(ratesTile, ratesService.IsTileShown);
         claudeUsageService.SnapshotChanged += claudeUsageTile.UpdateSnapshot;
-        claudeUsageTile.RefreshRequested += () => _ = claudeUsageService.RefreshNowAsync();
 
         var widgetWindow = new WidgetWindow(taskbarHost, radioTile);
         var ratesWindow = new RatesWindow(ratesService, taskbarHost, ratesTile);
+        var claudeUsageWindow = new ClaudeUsageWindow(claudeUsageService, taskbarHost, claudeUsageTile);
+        claudeUsageTile.ToggleRequested += claudeUsageWindow.ToggleAboveTile;
         ratesService.SnapshotChanged += ratesTile.UpdateSnapshot;
         ratesTile.ToggleRequested += ratesWindow.ToggleAboveTile;
         ratesTile.CurrencyStepRequested += ratesService.StepCurrency;

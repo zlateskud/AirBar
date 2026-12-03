@@ -75,6 +75,8 @@ internal sealed class RadioTile : ITaskbarTile
     public event Action<int>? VolumeStepRequested;
     public event Action? MenuRequested;
 
+    public event Action? AccentChanged;
+
     public RadioTile()
     {
         // Row 1 — equalizer + station name
@@ -240,6 +242,8 @@ internal sealed class RadioTile : ITaskbarTile
 
     public FrameworkElement View => rootGrid;
 
+    public Color AccentColor => accentColor;
+
     public double FullWidthDips => 118;
 
     public double MinimumWidthDips => 112;
@@ -307,7 +311,13 @@ internal sealed class RadioTile : ITaskbarTile
     private void RenderStatus()
     {
         PlayerStatus? playerStatus = lastStatus;
+        Color previousAccentColor = accentColor;
         accentColor = ReadableAccent(playerStatus?.AccentHex);
+        if (accentColor != previousAccentColor)
+        {
+            AccentChanged?.Invoke();
+        }
+
         var accentBrush = new SolidColorBrush(accentColor);
         foreach (Rectangle equalizerBar in equalizerBars)
         {
@@ -346,10 +356,11 @@ internal sealed class RadioTile : ITaskbarTile
             1 => "\n1 new song · open the player's New tab",
             _ => $"\n{newReleaseCount} new songs · open the player's New tab",
         };
-        rootGrid.ToolTip = playerStatus is null
+        string tooltipText = playerStatus is null
             ? "AirBar"
             : $"{playerStatus.StationTitle}\n{trackLabel}\nVolume {(playerStatus.IsMuted ? "muted" : playerStatus.VolumePercent + "%")}{newReleaseLine}\n\n"
               + "Scroll: volume · Click: stations · Right-click: menu";
+        rootGrid.ToolTip = TileToolTip.Create(tooltipText, palette);
 
         bool isActive = playerStatus is not null && (playerStatus.IsPlaying || playerStatus.IsLoading);
         playGlyph.Data = isActive ? PauseGeometry : PlayGeometry;
@@ -509,7 +520,7 @@ internal sealed class RadioTile : ITaskbarTile
             Background = Brushes.Transparent,
             Child = glyph,
             Cursor = Cursors.Hand,
-            ToolTip = tooltipText,
+            ToolTip = TileToolTip.Create(tooltipText, palette),
         };
         bool isPlayButton = command == "toggle";
         capsuleButton.MouseEnter += (_, _) =>
@@ -536,7 +547,7 @@ internal sealed class RadioTile : ITaskbarTile
             Margin = new Thickness(source == "kiss" ? 1 : 0, 0, 0, 0),
             Background = Brushes.Transparent,
             Cursor = Cursors.Hand,
-            ToolTip = tooltipText,
+            ToolTip = TileToolTip.Create(tooltipText, palette),
             Child = new TextBlock
             {
                 Text = letter,

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>AirBar · Claude usage</title>
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="claude.css">
+</head>
+<body>
+  <main class="usage">
+    <header class="usage-head" data-enter>
+      <div class="title-block">
+        <h1>Claude usage</h1>
+        <span class="plan-badge" id="planBadge"></span>
+      </div>
+      <div class="head-actions">
+        <span class="read-time" id="readTime"></span>
+        <button type="button" class="icon-button" id="refreshButton" aria-label="Refresh now" title="Refresh now">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <p class="state-note" id="stateNote"></p>
+
+    <section class="gauges" data-enter>
+      <article class="gauge-card glass-card" id="sessionGauge"></article>
+      <article class="gauge-card glass-card" id="weeklyGauge"></article>
+    </section>
+
+    <section class="pace-card glass-card" id="paceCard" data-enter>
+      <div class="pace-icon" id="paceIcon"></div>
+      <div class="pace-text">
+        <div class="pace-title" id="paceTitle"></div>
+        <div class="pace-detail" id="paceDetail"></div>
+      </div>
+    </section>
+
+    <section class="chart-card glass-card" data-enter>
+      <div class="chart-head">
+        <span class="chart-title">This session</span>
+        <span class="chart-legend"><i class="legend-used"></i>used <i class="legend-pace"></i>at this pace</span>
+      </div>
+      <div class="session-chart" id="sessionChart"></div>
+    </section>
+
+    <section class="model-card glass-card" id="modelCard" data-enter>
+      <div class="model-title">Model limits this week</div>
+      <ul class="model-rows" id="modelRows"></ul>
+    </section>
+
+    <footer class="usage-foot" data-enter>From Claude Code’s own sign-in, sent only to api.anthropic.com · checked every 3 minutes</footer>
+  </main>
+  <script src="popup.js"></script>
+  <script src="claude.js"></script>
+</body>
+</html>

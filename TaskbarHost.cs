@@ -4,7 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
-using System.Windows.Shapes;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -20,13 +20,18 @@ internal sealed class TaskbarHost : IDisposable
 {
     private const double SlotGapDips = 6;
     private const double StartSideGapDips = 2;
-    private const double TileGapDips = 9;
-    private const double SeparatorHeightDips = 22;
+    private const double TileGapDips = 6;
+    private const double CardCornerRadiusDips = 8;
+    private const double CardInsetDips = 4;
+    private const double AccentEdgeHeightDips = 2;
+    private const double AccentEdgeInsetDips = 10;
     private const double TrayFallbackOffsetDips = 320;
 
     private readonly IReadOnlyList<ITaskbarTile> tiles;
     private readonly Border[] tileSlots;
-    private readonly Border[] separatorSlots;
+    private readonly Border[] gapSlots;
+    private readonly Border[] tileCards;
+    private readonly Border[] accentEdges;
     private readonly bool[] tileShownFlags;
     private readonly StackPanel tileRow;
     private readonly DispatcherTimer placementTimer;
@@ -39,26 +44,36 @@ internal sealed class TaskbarHost : IDisposable
     public TaskbarHost(IReadOnlyList<ITaskbarTile> tiles)
     {
         this.tiles = tiles;
-        tileSlots = tiles.Select(tile => new Border { Child = tile.View }).ToArray();
-        // A thin line in the gap before each tile but the first, so neighbouring tiles read as separate widgets.
-        separatorSlots = tiles.Select(_ => new Border
+        // Each tile sits on its own faint card with a short edge on top in the tile's colour, so the strip reads
+        // as separate widgets at a glance: the card's shape tells them apart, the colour says which is which.
+        tileCards = tiles.Select(_ => new Border
         {
-            Width = TileGapDips,
-            Visibility = Visibility.Collapsed,
-            Child = new Rectangle
-            {
-                Width = 1,
-                Height = SeparatorHeightDips,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
+            Margin = new Thickness(0, CardInsetDips, 0, CardInsetDips),
+            CornerRadius = new CornerRadius(CardCornerRadiusDips),
+            BorderThickness = new Thickness(1),
+            IsHitTestVisible = false,
         }).ToArray();
+        accentEdges = tiles.Select(_ => new Border
+        {
+            Height = AccentEdgeHeightDips,
+            Margin = new Thickness(AccentEdgeInsetDips, CardInsetDips, AccentEdgeInsetDips, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+            CornerRadius = new CornerRadius(0, 0, AccentEdgeHeightDips, AccentEdgeHeightDips),
+            IsHitTestVisible = false,
+        }).ToArray();
+        tileSlots = tiles.Select((tile, tileIndex) => new Border
+        {
+            Child = new Grid { Children = { tileCards[tileIndex], tile.View, accentEdges[tileIndex] } },
+        }).ToArray();
+        gapSlots = tiles.Select(_ => new Border { Width = TileGapDips, Visibility = Visibility.Collapsed }).ToArray();
         tileShownFlags = tiles.Select(_ => true).ToArray();
         tileRow = new StackPanel { Orientation = Orientation.Horizontal, UseLayoutRounding = true, SnapsToDevicePixels = true };
         for (int tileIndex = 0; tileIndex < tiles.Count; tileIndex++)
         {
-            tileRow.Children.Add(separatorSlots[tileIndex]);
+            tileRow.Children.Add(gapSlots[tileIndex]);
             tileRow.Children.Add(tileSlots[tileIndex]);
+            int accentTileIndex = tileIndex;
+            tiles[tileIndex].AccentChanged += () => PaintAccentEdge(accentTileIndex);
         }
 
         placementTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -225,13 +240,13 @@ internal sealed class TaskbarHost : IDisposable
             tileSlot.Visibility = shownPosition >= 0 ? Visibility.Visible : Visibility.Collapsed;
             if (shownPosition < 0)
             {
-                separatorSlots[tileIndex].Visibility = Visibility.Collapsed;
+                gapSlots[tileIndex].Visibility = Visibility.Collapsed;
                 continue;
             }
 
             tiles[tileIndex].SetCompact(tileLayout.CompactFlags[shownPosition]);
             tileSlot.Width = tileLayout.WidthsDips[shownPosition];
-            separatorSlots[tileIndex].Visibility = shownPosition > 0 ? Visibility.Visible : Visibility.Collapsed;
+            gapSlots[tileIndex].Visibility = shownPosition > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         tileRow.Height = heightPixels / dpiScale;
@@ -316,9 +331,10 @@ internal sealed class TaskbarHost : IDisposable
         }
 
         currentPalette = taskbarPalette;
-        foreach (Border separatorSlot in separatorSlots)
+        foreach (Border tileCard in tileCards)
         {
-            ((Rectangle)separatorSlot.Child).Fill = taskbarPalette.Tint(0x30);
+            tileCard.Background = taskbarPalette.Tint(0x0C);
+            tileCard.BorderBrush = taskbarPalette.Tint(0x15);
         }
 
         foreach (ITaskbarTile tile in tiles)
@@ -326,8 +342,16 @@ internal sealed class TaskbarHost : IDisposable
             tile.ApplyPalette(taskbarPalette);
         }
 
+        for (int tileIndex = 0; tileIndex < tiles.Count; tileIndex++)
+        {
+            PaintAccentEdge(tileIndex);
+        }
+
         return true;
     }
+
+    private void PaintAccentEdge(int tileIndex) =>
+        accentEdges[tileIndex].Background = new SolidColorBrush(tiles[tileIndex].AccentColor);
 
     private static bool ReadTaskbarUsesLightTheme()
     {

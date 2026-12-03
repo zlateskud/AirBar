@@ -139,7 +139,7 @@ function renderForecast(ratesSnapshot) {
   const directionName = direction > 0 ? 'up' : direction < 0 ? 'down' : 'flat';
   const kind = ratesForecast.kind;
 
-  ratesUi.forecastCard.className = `forecast-card${kind === 'likely' ? ` is-likely-${directionName}` : ''}`;
+  ratesUi.forecastCard.className = `forecast-card glass-card${kind === 'likely' ? ` is-likely-${directionName}` : ''}`;
   ratesUi.forecastBadge.className = `forecast-badge is-${kind} is-${directionName}`;
   const badgeIconName = direction > 0 ? 'arrowUp' : direction < 0 ? 'arrowDown' : 'dash';
   ratesUi.forecastBadge.innerHTML = iconSvg(badgeIconName, 2.4);
@@ -270,7 +270,9 @@ document.addEventListener('keydown', (keyEvent) => {
 if (hostBridge) {
   hostBridge.addEventListener('message', (messageEvent) => {
     const hostMessage = messageEvent.data;
-    if (hostMessage && hostMessage.type === 'snapshot') renderSnapshot(hostMessage.snapshot);
+    if (!hostMessage) return;
+    if (hostMessage.type === 'state') renderSnapshot(hostMessage.state);
+    else if (hostMessage.type === 'shown') replayEntrance();
   });
 }
 

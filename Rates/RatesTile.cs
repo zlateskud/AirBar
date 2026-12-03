@@ -48,6 +48,10 @@ internal sealed class RatesTile : ITaskbarTile
     public event Action<int>? CurrencyStepRequested;
     public event Action? MenuRequested;
 
+    public event Action? AccentChanged;
+
+    public Color AccentColor => palette.IsLight ? Color.FromRgb(0x16, 0x62, 0xC4) : Color.FromRgb(0x6C, 0xB6, 0xFF);
+
     public RatesTile()
     {
         buyRow = new SideRow(BuyGeometry, "buy");
@@ -125,6 +129,7 @@ internal sealed class RatesTile : ITaskbarTile
         currencyText.Foreground = new SolidColorBrush(palette.Secondary);
         ApplyCardBrush(rootGrid.IsMouseOver);
         Render();
+        AccentChanged?.Invoke();
     }
 
     public void HandleHostStopped()
@@ -147,7 +152,7 @@ internal sealed class RatesTile : ITaskbarTile
             buyRow.ShowRate(placeholderText, rateChange: null, ChangeGlyph(0), palette.Secondary);
             sellRow.ShowRate(placeholderText, rateChange: null, ChangeGlyph(0), palette.Secondary);
             forecastBadge.Visibility = Visibility.Hidden;
-            rootGrid.ToolTip = ratesSnapshot?.ProblemText ?? "Loading today’s exchange rates…";
+            rootGrid.ToolTip = TileToolTip.Create($"Exchange rates\n{ratesSnapshot?.ProblemText ?? "Loading today’s rates…"}", palette);
             return;
         }
 
@@ -160,7 +165,7 @@ internal sealed class RatesTile : ITaskbarTile
         sellRow.SetCompact(isCompact);
         forecastBadge.Visibility = Visibility.Visible;
         RenderForecast(ratesSnapshot.Forecast);
-        rootGrid.ToolTip = BuildTooltip(ratesSnapshot);
+        rootGrid.ToolTip = TileToolTip.Create(BuildTooltip(ratesSnapshot), palette);
     }
 
     private void RenderForecast(RatesForecast ratesForecast)

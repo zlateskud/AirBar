@@ -1,10 +1,11 @@
+using System;
 using System.Windows;
 using System.Windows.Media;
 
 namespace AirBar;
 
 /// <summary>
-/// One widget in AirBar's taskbar strip (the radio today; exchange rates and Claude usage next).
+/// One widget in AirBar's taskbar strip: Claude usage, the radio, the exchange rate.
 /// The <see cref="TaskbarHost"/> lines tiles up from left to right, gives each one its width,
 /// and switches tiles to their compact layout when the taskbar runs out of room.
 /// </summary>
@@ -21,6 +22,12 @@ internal interface ITaskbarTile
 
     /// <summary>Width of the compact layout, used when even the minimum full layout does not fit.</summary>
     double CompactWidthDips { get; }
+
+    /// <summary>The tile's own colour, drawn as a short edge on top of its card; the radio's follows the station.</summary>
+    Color AccentColor { get; }
+
+    /// <summary>Raised when <see cref="AccentColor"/> changes, so the host repaints the edge.</summary>
+    event Action? AccentChanged;
 
     void SetCompact(bool isCompact);
 

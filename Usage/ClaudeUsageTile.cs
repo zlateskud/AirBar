@@ -20,8 +20,8 @@ namespace AirBar.Usage;
 internal sealed class ClaudeUsageTile : ITaskbarTile
 {
     private const double CardCornerRadius = 8;
-    private const double WarningPercent = 60;
-    private const double CriticalPercent = 75;
+    private const double WarningPercent = ClaudeUsageService.WarningPercent;
+    private const double CriticalPercent = ClaudeUsageService.CriticalPercent;
     private static readonly CultureInfo TimeCulture = CultureInfo.GetCultureInfo("en-GB");
 
     private readonly Grid rootGrid;
@@ -34,8 +34,12 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
     private ClaudeUsageSnapshot? lastSnapshot;
     private bool isCompact;
 
-    public event Action? RefreshRequested;
+    public event Action? ToggleRequested;
     public event Action? MenuRequested;
+
+    public event Action? AccentChanged;
+
+    public Color AccentColor => palette.IsLight ? Color.FromRgb(0xB5, 0x5A, 0x3C) : Color.FromRgb(0xE0, 0x8A, 0x6C);
 
     public ClaudeUsageTile()
     {
@@ -64,7 +68,7 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
         };
         rootGrid.MouseEnter += (_, _) => ApplyCardBrush(isHovered: true);
         rootGrid.MouseLeave += (_, _) => ApplyCardBrush(isHovered: false);
-        rootGrid.MouseLeftButtonUp += (_, _) => RefreshRequested?.Invoke();
+        rootGrid.MouseLeftButtonUp += (_, _) => ToggleRequested?.Invoke();
         rootGrid.MouseRightButtonUp += (_, _) => MenuRequested?.Invoke();
         ApplyPalette(palette);
     }
@@ -91,6 +95,7 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
         modelRow.ApplyPalette(palette);
         ApplyCardBrush(rootGrid.IsMouseOver);
         Render();
+        AccentChanged?.Invoke();
     }
 
     public void HandleHostStopped()
@@ -119,8 +124,10 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
         modelRow.Panel.Visibility = hasModelRow ? Visibility.Visible : Visibility.Collapsed;
         if (modelLimit is not null)
         {
+            // A model's own limit keeps its lilac (as in other usage monitors) until it needs a warning colour.
+            Color modelColor = modelLimit.Percent >= WarningPercent ? LimitColor(modelLimit, isHeadingForLimit: false) : ModelColor();
             modelRow.SetLabel(modelLimit.Label);
-            modelRow.Show(modelLimit, now, isCompact, isStale, LimitColor(modelLimit, isHeadingForLimit: false), rowHeight);
+            modelRow.Show(modelLimit, now, isCompact, isStale, modelColor, rowHeight, modelColor);
         }
 
         double labelWidth = hasModelRow ? Math.Min(30, 6 + 5.2 * modelLimit!.Label.Length) : 13;
@@ -138,7 +145,7 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
         sessionRow.SetValueWidth(valueWidth);
         weeklyRow.SetValueWidth(valueWidth);
         modelRow.SetValueWidth(valueWidth);
-        rootGrid.ToolTip = BuildTooltip(usageSnapshot, now);
+        rootGrid.ToolTip = TileToolTip.Create(BuildTooltip(usageSnapshot, now), palette);
     }
 
     private Color LimitColor(UsageLimit? usageLimit, bool isHeadingForLimit)
@@ -157,13 +164,15 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
         return palette.IsLight ? Color.FromRgb(0xB5, 0x5A, 0x3C) : Color.FromRgb(0xE0, 0x8A, 0x6C);
     }
 
+    private Color ModelColor() => palette.IsLight ? Color.FromRgb(0x6B, 0x52, 0xC8) : Color.FromRgb(0xC3, 0xB3, 0xFF);
+
     private static string BuildTooltip(ClaudeUsageSnapshot? usageSnapshot, DateTimeOffset now)
     {
         var tooltipBuilder = new StringBuilder("Claude usage");
         ClaudeUsageReading? usageReading = usageSnapshot?.Reading;
         if (usageReading is null)
         {
-            tooltipBuilder.AppendLine().Append(ProblemText(usageSnapshot?.Problem ?? UsageProblem.None) ?? "Loading…");
+            tooltipBuilder.AppendLine().Append(usageSnapshot?.ProblemText ?? "Loading…");
             return tooltipBuilder.ToString();
         }
 
@@ -180,7 +189,7 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
                 .Append(projectedLimitAt.ToLocalTime().ToString("HH:mm", TimeCulture)).Append('.');
         }
 
-        string? problemText = ProblemText(usageSnapshot.Problem);
+        string? problemText = usageSnapshot.ProblemText;
         if (usageSnapshot.ReadAt is { } readAt)
         {
             tooltipBuilder.AppendLine().Append(usageSnapshot.IsStale ? "Last read at " : "Read at ")
@@ -188,7 +197,7 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
                 .Append(problemText is null ? string.Empty : $" · {problemText}");
         }
 
-        tooltipBuilder.AppendLine().AppendLine().Append("Click: refresh · Right-click: menu");
+        tooltipBuilder.AppendLine().AppendLine().Append("Click: details · Right-click: menu");
         return tooltipBuilder.ToString();
     }
 
@@ -209,17 +218,6 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
             tooltipBuilder.Append(" · resets ").Append(resetText).Append(" (in ").Append(FormatTimeLeft(resetsAt - now)).Append(')');
         }
     }
-
-    private static string? ProblemText(UsageProblem usageProblem) => usageProblem switch
-    {
-        UsageProblem.NotSignedIn => "Sign in to Claude Code to see usage.",
-        UsageProblem.SignInExpired => "The sign-in has expired; using Claude Code renews it.",
-        UsageProblem.SignInRejected => "Anthropic did not accept the sign-in; sign in to Claude Code again.",
-        UsageProblem.RateLimited => "Anthropic asked to slow down; trying again in 10 minutes.",
-        UsageProblem.Unreachable => "Couldn’t reach Anthropic; trying again shortly.",
-        UsageProblem.UnexpectedReply => "Anthropic answered in an unexpected way.",
-        _ => null,
-    };
 
     /// <summary>"45m", "1.5h", "14h", "4d": as short as the tile needs, in half hours below ten hours.</summary>
     private static string FormatTimeLeft(TimeSpan timeLeft)
@@ -321,9 +319,11 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
         /// <summary>Every row shares one label width, so the bars line up under each other.</summary>
         public void SetLabelWidth(double labelWidth) => labelColumn.Width = new GridLength(labelWidth);
 
-        public void Show(UsageLimit? usageLimit, DateTimeOffset now, bool isCompact, bool isStale, Color barColor, double rowHeight)
+        public void Show(UsageLimit? usageLimit, DateTimeOffset now, bool isCompact, bool isStale, Color barColor, double rowHeight, Color? accentColor = null)
         {
             Panel.Height = rowHeight;
+            labelText.Foreground = new SolidColorBrush(accentColor ?? rowPalette.Secondary);
+            valueText.Foreground = new SolidColorBrush(accentColor ?? rowPalette.Primary);
             labelText.FontSize = rowHeight < 15 ? 9 : 9.5;
             valueText.FontSize = labelText.FontSize;
             if (usageLimit is null)

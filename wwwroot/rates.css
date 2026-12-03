@@ -18,8 +18,9 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
+:root { --popup-glow: rgba(108, 182, 255, 0.13); }
+
 body {
-  background: var(--surface);
   color: var(--text);
   font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   font-size: 13px;
@@ -41,7 +42,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--down); outl
 }
 
 .rates-head { display: flex; align-items: center; gap: 8px; }
-.currency-switch { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--card); }
+.currency-switch { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--hairline); }
 .currency-switch button {
   height: 28px;
   padding: 0 11px;
@@ -63,11 +64,11 @@ body.is-empty .history,
 body.is-empty .offices { display: none; }
 
 .offer-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.offer-card { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--card); min-width: 0; }
+.offer-card { display: flex; flex-direction: column; gap: 2px; padding: 11px 13px; min-width: 0; }
 .offer-label { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--text-muted); }
 .offer-term { font-size: 10.5px; padding: 0 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); color: var(--text-soft); line-height: 17px; }
 .offer-rate { display: flex; align-items: baseline; gap: 8px; }
-.rate-big { font-size: 27px; font-weight: 650; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
+.rate-big { font-family: var(--display-font); font-size: 28px; font-weight: 600; letter-spacing: -0.6px; font-variant-numeric: tabular-nums; }
 .offer-office { font-size: 12px; color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .offer-more { font-size: 11px; color: var(--text-muted); }
 
@@ -78,12 +79,12 @@ body.is-empty .offices { display: none; }
 .change.is-flat { color: var(--flat); }
 
 .reference-rates { display: flex; gap: 10px; font-size: 12px; }
-.reference-pill { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 8px 11px; border-radius: 10px; background: var(--pill); }
+.reference-pill { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 8px 11px; border-radius: 12px; }
 .reference-name { color: var(--text-muted); }
 .reference-value { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .reference-value .change { font-size: 11.5px; }
 
-.forecast-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px #34343e; }
+.forecast-card { display: flex; flex-direction: column; gap: 8px; padding: 13px; }
 .forecast-card.is-likely-up { background: var(--up-surface); box-shadow: inset 0 0 0 1px var(--up-line); }
 .forecast-card.is-likely-down { background: var(--down-surface); box-shadow: inset 0 0 0 1px var(--down-line); }
 .forecast-head { display: flex; align-items: center; gap: 10px; }
@@ -112,7 +113,7 @@ body.is-empty .offices { display: none; }
 .forecast-reason { font-size: 11.5px; line-height: 1.45; color: var(--text-soft); }
 .forecast-score { font-size: 11px; color: var(--text-muted); }
 
-.history { display: flex; flex-direction: column; gap: 6px; }
+.history { display: flex; flex-direction: column; gap: 6px; padding: 11px 13px 7px; }
 .history-head { display: flex; align-items: center; gap: 11px; font-size: 11px; color: var(--text-muted); }
 .history-title { margin-right: auto; font-weight: 600; color: var(--text); }
 .legend { display: inline-flex; align-items: center; gap: 5px; }
@@ -129,7 +130,7 @@ body.is-empty .offices { display: none; }
 .side-icon.is-sell { color: #c3b3ff; }
 
 .offices { flex: 1 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.office-column { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 9px 10px 4px; border-radius: 12px; background: var(--pill); }
+.office-column { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 11px 4px; }
 .office-column-head { display: flex; align-items: center; gap: 6px; padding-bottom: 4px; font-size: 12px; font-weight: 600; }
 .office-column-head .offer-term { margin-left: auto; font-weight: 400; }
 .office-rows { list-style: none; min-height: 116px; }

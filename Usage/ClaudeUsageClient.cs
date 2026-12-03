@@ -14,7 +14,7 @@ namespace AirBar.Usage;
 internal sealed record UsageLimit(string Label, double Percent, DateTimeOffset? ResetsAt);
 
 /// <summary>What Anthropic reports for the signed-in Claude account.</summary>
-internal sealed record ClaudeUsageReading(UsageLimit? Session, UsageLimit? Weekly, IReadOnlyList<UsageLimit> ModelWeeklyLimits);
+internal sealed record ClaudeUsageReading(UsageLimit? Session, UsageLimit? Weekly, IReadOnlyList<UsageLimit> ModelWeeklyLimits, string? PlanName = null);
 
 internal enum UsageProblem
 {
@@ -42,7 +42,7 @@ internal sealed class ClaudeUsageClient
 
     public async Task<(ClaudeUsageReading? Reading, UsageProblem Problem)> FetchAsync(CancellationToken cancellationToken)
     {
-        (string? accessToken, long? expiresAtMilliseconds) = ReadSignIn();
+        (string? accessToken, long? expiresAtMilliseconds, string? planName) = ReadSignIn();
         if (accessToken is null)
         {
             return (null, UsageProblem.NotSignedIn);
@@ -76,7 +76,7 @@ internal sealed class ClaudeUsageClient
 
             string usageJson = await usageReply.Content.ReadAsStringAsync(cancellationToken);
             ClaudeUsageReading? usageReading = ParseUsage(usageJson);
-            return usageReading is null ? (null, UsageProblem.UnexpectedReply) : (usageReading, UsageProblem.None);
+            return usageReading is null ? (null, UsageProblem.UnexpectedReply) : (usageReading with { PlanName = planName }, UsageProblem.None);
         }
         catch (Exception requestException) when (requestException is HttpRequestException or TaskCanceledException)
         {
@@ -88,13 +88,14 @@ internal sealed class ClaudeUsageClient
         }
     }
 
-    private static (string? AccessToken, long? ExpiresAtMilliseconds) ReadSignIn()
+    /// <summary>The token, when it expires, and the plan's name ("max" → "Max"), which is not secret.</summary>
+    private static (string? AccessToken, long? ExpiresAtMilliseconds, string? PlanName) ReadSignIn()
     {
         try
         {
             if (!File.Exists(CredentialsPath))
             {
-                return (null, null);
+                return (null, null, null);
             }
 
             using JsonDocument credentialsDocument = JsonDocument.Parse(File.ReadAllText(CredentialsPath));
@@ -102,16 +103,20 @@ internal sealed class ClaudeUsageClient
                 || !oauthSignIn.TryGetProperty("accessToken", out JsonElement accessTokenElement)
                 || accessTokenElement.ValueKind != JsonValueKind.String)
             {
-                return (null, null);
+                return (null, null, null);
             }
 
             long? expiresAtMilliseconds = oauthSignIn.TryGetProperty("expiresAt", out JsonElement expiresAtElement)
                 && expiresAtElement.TryGetInt64(out long expiresAt) ? expiresAt : null;
-            return (accessTokenElement.GetString(), expiresAtMilliseconds);
+            string? planName = oauthSignIn.TryGetProperty("subscriptionType", out JsonElement planElement) && planElement.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(planElement.GetString())
+                ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(planElement.GetString()!.ToLowerInvariant())
+                : null;
+            return (accessTokenElement.GetString(), expiresAtMilliseconds, planName);
         }
         catch (Exception readException) when (readException is IOException or JsonException or UnauthorizedAccessException)
         {
-            return (null, null);
+            return (null, null, null);
         }
     }
 
@@ -132,7 +137,8 @@ internal sealed class ClaudeUsageClient
             foreach (JsonElement limitEntry in limitEntries.EnumerateArray())
             {
                 string limitKind = limitEntry.TryGetProperty("kind", out JsonElement kindElement) ? kindElement.GetString() ?? string.Empty : string.Empty;
-                double? limitPercent = ReadPercent(limitEntry, "percent_precise") ?? ReadPercent(limitEntry, "percent");
+                // Anthropic's whole percent (34 for 33.4) is what Claude Code's /usage shows, so it comes first.
+                double? limitPercent = ReadPercent(limitEntry, "percent") ?? ReadPercent(limitEntry, "percent_precise");
                 if (limitPercent is null)
                 {
                     continue;
@@ -167,7 +173,7 @@ internal sealed class ClaudeUsageClient
             return null;
         }
 
-        double? bucketPercent = ReadPercent(usageBucket, "utilization_precise") ?? ReadPercent(usageBucket, "utilization");
+        double? bucketPercent = ReadPercent(usageBucket, "utilization") ?? ReadPercent(usageBucket, "utilization_precise");
         return bucketPercent is null ? null : new UsageLimit(label, bucketPercent.Value, ReadResetTime(usageBucket));
     }
 
