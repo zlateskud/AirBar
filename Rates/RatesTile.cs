@@ -11,22 +11,22 @@ namespace AirBar.Rates;
 
 /// <summary>
 /// Today's exchange rate in AirBar's taskbar strip, one office at a time, as on its exchange board:
-///   20.07 · 20.10 ↘.02     (cumpărare · vânzare: the smaller first, so the bigger one is what a euro costs)
-///   Protanir                (the best office of the day, or ★ the user's own office)
+///   20.07 [=] · 20.10 [▼.02]   (cumpărare · vânzare: the smaller first, so the bigger one is what a euro costs)
+///   Protanir                    (the best office of the day, or ★ the user's own office)
 /// with the currency and a circle for tomorrow on the right: solid when BNM has set tomorrow's rate,
-/// dashed while it is only a lean, a dash when there is no signal. Both rates always come from the same office,
-/// and the change is that office's own since yesterday. The compact layout drops the change.
+/// dashed while it is only a lean, "=" when there is no signal. Both rates always come from the same office,
+/// and each chip is that rate's own change since yesterday: red ▲ up, green ▼ down, grey = the same.
+/// The compact layout drops the chips.
 /// </summary>
 internal sealed class RatesTile : ITaskbarTile
 {
     private const double CardCornerRadius = 8;
 
-    private static readonly Geometry TrendUpGeometry = Geometry.Parse("M2.5,11.5 L6.5,7.5 L9,10 L13.5,5.5 M9.5,5.5 H13.5 V9.5");
-    private static readonly Geometry TrendDownGeometry = Geometry.Parse("M2.5,4.5 L6.5,8.5 L9,6 L13.5,10.5 M9.5,10.5 H13.5 V6.5");
-    private static readonly Geometry TrendFlatGeometry = Geometry.Parse("M2.5,8 H13.5");
+    private static readonly Geometry TriangleUpGeometry = Geometry.Parse("M8,3 L13.5,12.5 H2.5 Z");
+    private static readonly Geometry TriangleDownGeometry = Geometry.Parse("M2.5,3.5 H13.5 L8,13 Z");
     private static readonly Geometry ArrowUpGeometry = Geometry.Parse("M8,12.5 V3.5 M4,7.5 L8,3.5 L12,7.5");
     private static readonly Geometry ArrowDownGeometry = Geometry.Parse("M8,3.5 V12.5 M4,8.5 L8,12.5 L12,8.5");
-    private static readonly Geometry DashGeometry = Geometry.Parse("M4.5,8 H11.5");
+    private static readonly Geometry EqualsGeometry = Geometry.Parse("M4.5,6 H11.5 M4.5,10 H11.5");
     private static readonly Geometry StarGeometry = Geometry.Parse("M8,2.2 L9.8,5.9 L13.8,6.5 L10.9,9.3 L11.6,13.3 L8,11.4 L4.4,13.3 L5.1,9.3 L2.2,6.5 L6.2,5.9 Z");
 
     private readonly Grid rootGrid;
@@ -34,9 +34,8 @@ internal sealed class RatesTile : ITaskbarTile
     private readonly TextBlock buyText;
     private readonly TextBlock separatorText;
     private readonly TextBlock sellText;
-    private readonly Path changeGlyph;
-    private readonly TextBlock changeText;
-    private readonly FrameworkElement changeGroup;
+    private readonly ChangeChip buyChangeChip;
+    private readonly ChangeChip sellChangeChip;
     private readonly Path myOfficeStar;
     private readonly TextBlock officeText;
     private readonly TextBlock currencyText;
@@ -62,23 +61,13 @@ internal sealed class RatesTile : ITaskbarTile
         buyText = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         separatorText = new TextBlock { Text = "·", FontSize = 11, Margin = new Thickness(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
         sellText = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        changeGlyph = CreateIconPath(strokeThickness: 2.2);
-        changeText = new TextBlock { FontSize = 9.5, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
-        changeGroup = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Margin = new Thickness(4, 0, 0, 0),
-            Children =
-            {
-                new Viewbox { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center, Child = WrapInIconCanvas(changeGlyph) },
-                changeText,
-            },
-        };
+        buyChangeChip = new ChangeChip();
+        sellChangeChip = new ChangeChip();
         var ratesRow = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Height = 17,
-            Children = { buyText, separatorText, sellText, changeGroup },
+            Children = { buyText, buyChangeChip.View, separatorText, sellText, sellChangeChip.View },
         };
 
         myOfficeStar = new Path { Data = StarGeometry, Stretch = Stretch.Uniform, Width = 8, Height = 8, Margin = new Thickness(0, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -136,9 +125,9 @@ internal sealed class RatesTile : ITaskbarTile
 
     public FrameworkElement View => rootGrid;
 
-    public double FullWidthDips => 142;
+    public double FullWidthDips => 184;
 
-    public double MinimumWidthDips => 136;
+    public double MinimumWidthDips => 176;
 
     public double CompactWidthDips => 118;
 
@@ -183,7 +172,8 @@ internal sealed class RatesTile : ITaskbarTile
             buyText.Text = ratesSnapshot?.ProblemText is null ? "…" : "—";
             sellText.Text = string.Empty;
             separatorText.Visibility = Visibility.Collapsed;
-            changeGroup.Visibility = Visibility.Collapsed;
+            buyChangeChip.View.Visibility = Visibility.Collapsed;
+            sellChangeChip.View.Visibility = Visibility.Collapsed;
             officeText.Text = string.Empty;
             myOfficeStar.Visibility = Visibility.Collapsed;
             forecastBadge.Visibility = Visibility.Hidden;
@@ -196,17 +186,9 @@ internal sealed class RatesTile : ITaskbarTile
         sellText.Text = FormatRate(shownOffice.Sell, decimals);
         separatorText.Visibility = Visibility.Visible;
 
-        // The change of what a euro costs at this office, since yesterday. An unchanged rate shows nothing
-        // rather than a flat dash and ".00", which read as a minus sign.
-        decimal? sellChange = shownOffice.SellChange is null ? null : Math.Round(shownOffice.SellChange.Value, decimals);
-        bool isChangeShown = !isCompact && sellChange is not null && sellChange.Value != 0;
-        int changeDirection = isChangeShown ? Math.Sign(sellChange!.Value) : 0;
-        Color changeColor = DirectionColor(changeDirection);
-        changeGlyph.Data = changeDirection > 0 ? TrendUpGeometry : changeDirection < 0 ? TrendDownGeometry : TrendFlatGeometry;
-        changeGlyph.Stroke = new SolidColorBrush(changeColor);
-        changeText.Foreground = new SolidColorBrush(changeColor);
-        changeText.Text = isChangeShown ? FormatChange(sellChange!.Value, decimals) : string.Empty;
-        changeGroup.Visibility = isChangeShown ? Visibility.Visible : Visibility.Collapsed;
+        // Each rate's own change at this office since yesterday; the cumpărare and vânzare move on their own.
+        RenderChangeChip(buyChangeChip, shownOffice.BuyChange, decimals);
+        RenderChangeChip(sellChangeChip, shownOffice.SellChange, decimals);
 
         officeText.Text = shownOffice.Name;
         myOfficeStar.Visibility = ratesSnapshot.IsMyOfficeShown ? Visibility.Visible : Visibility.Collapsed;
@@ -215,10 +197,28 @@ internal sealed class RatesTile : ITaskbarTile
         rootGrid.ToolTip = TileToolTip.Create(BuildTooltip(ratesSnapshot, shownOffice), palette);
     }
 
+    private void RenderChangeChip(ChangeChip changeChip, decimal? rateChange, int decimals)
+    {
+        if (isCompact || rateChange is null)
+        {
+            changeChip.View.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        decimal roundedChange = Math.Round(rateChange.Value, decimals);
+        int changeDirection = Math.Sign(roundedChange);
+        Color changeColor = DirectionColor(changeDirection);
+        Brush chipBackground = changeDirection == 0
+            ? palette.Tint(0x16)
+            : new SolidColorBrush(Color.FromArgb(palette.IsLight ? (byte)0x24 : (byte)0x33, changeColor.R, changeColor.G, changeColor.B));
+        Geometry? triangleGeometry = changeDirection > 0 ? TriangleUpGeometry : changeDirection < 0 ? TriangleDownGeometry : null;
+        changeChip.Show(triangleGeometry, changeDirection == 0 ? "=" : FormatChange(roundedChange, decimals), changeColor, chipBackground);
+    }
+
     private void RenderForecast(RatesForecast ratesForecast)
     {
         Color forecastColor = DirectionColor(ratesForecast.Direction);
-        forecastGlyph.Data = ratesForecast.Direction > 0 ? ArrowUpGeometry : ratesForecast.Direction < 0 ? ArrowDownGeometry : DashGeometry;
+        forecastGlyph.Data = ratesForecast.Direction > 0 ? ArrowUpGeometry : ratesForecast.Direction < 0 ? ArrowDownGeometry : EqualsGeometry;
         switch (ratesForecast.Kind)
         {
             case ForecastKind.Likely:
@@ -251,13 +251,8 @@ internal sealed class RatesTile : ITaskbarTile
         tooltipBuilder.Append("cumpărare ").Append(FormatRate(shownOffice.Buy, decimals))
             .Append(" · vânzare ").Append(FormatRate(shownOffice.Sell, decimals)).AppendLine();
         tooltipBuilder.Append($"You give {FormatRate(shownOffice.Sell, decimals)} lei for 1 {currencySymbol}, or get {FormatRate(shownOffice.Buy, decimals)} lei for 1 {currencySymbol}.").AppendLine();
-        if (shownOffice.SellChange is not null)
-        {
-            decimal sellChange = Math.Round(shownOffice.SellChange.Value, decimals);
-            tooltipBuilder.Append(sellChange == 0
-                ? "Vânzare same as yesterday."
-                : $"Vânzare {(sellChange > 0 ? "up" : "down")} {FormatRate(Math.Abs(sellChange), decimals)} since yesterday.").AppendLine();
-        }
+        AppendChangeLine(tooltipBuilder, "Cumpărare", shownOffice.BuyChange, decimals);
+        AppendChangeLine(tooltipBuilder, "Vânzare", shownOffice.SellChange, decimals);
         if (ratesSnapshot.IsMyOfficeShown && ratesSnapshot.BestOfficeName is not null && ratesSnapshot.BestOfficeName != shownOffice.Name
             && ratesSnapshot.BoardOffices.Count > 0 && ratesSnapshot.BoardOffices[0].Sell < shownOffice.Sell)
         {
@@ -289,6 +284,19 @@ internal sealed class RatesTile : ITaskbarTile
         return tooltipBuilder.ToString();
     }
 
+    private static void AppendChangeLine(StringBuilder tooltipBuilder, string rateName, decimal? rateChange, int decimals)
+    {
+        if (rateChange is null)
+        {
+            return;
+        }
+
+        decimal roundedChange = Math.Round(rateChange.Value, decimals);
+        tooltipBuilder.Append(roundedChange == 0
+            ? $"{rateName} the same as yesterday."
+            : $"{rateName} {(roundedChange > 0 ? "up" : "down")} {FormatRate(Math.Abs(roundedChange), decimals)} since yesterday.").AppendLine();
+    }
+
     /// <summary>€, $ and £ read at a glance; RON keeps its code.</summary>
     private static string CurrencySymbol(string currency) => currency switch
     {
@@ -308,11 +316,14 @@ internal sealed class RatesTile : ITaskbarTile
     private static string FormatRate(decimal rate, int decimals) =>
         rate.ToString("F" + decimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
 
-    /// <summary>Up is amber, down is blue: they differ in lightness too, not just hue.</summary>
+    /// <summary>
+    /// Up is red (a euro is worth more lei), down is green; the ▲ ▼ shape beside the colour keeps it readable
+    /// without colour too.
+    /// </summary>
     private Color DirectionColor(int direction) => direction switch
     {
-        > 0 => palette.IsLight ? Color.FromRgb(0xA8, 0x5A, 0x00) : Color.FromRgb(0xFF, 0xB4, 0x4D),
-        < 0 => palette.IsLight ? Color.FromRgb(0x16, 0x62, 0xC4) : Color.FromRgb(0x6C, 0xB6, 0xFF),
+        > 0 => palette.IsLight ? Color.FromRgb(0xC6, 0x28, 0x28) : Color.FromRgb(0xFF, 0x6B, 0x6B),
+        < 0 => palette.IsLight ? Color.FromRgb(0x1B, 0x7F, 0x3B) : Color.FromRgb(0x4A, 0xDE, 0x80),
         _ => palette.Secondary,
     };
 
@@ -330,4 +341,40 @@ internal sealed class RatesTile : ITaskbarTile
 
     /// <summary>Icons are drawn on a 16×16 grid; the canvas keeps that box so a flat dash does not stretch.</summary>
     private static Canvas WrapInIconCanvas(Path iconPath) => new() { Width = 16, Height = 16, Children = { iconPath } };
+
+    /// <summary>A small tinted pill after a rate: ▲.02, ▼.02, or = when the rate did not move.</summary>
+    private sealed class ChangeChip
+    {
+        private readonly Path triangle;
+        private readonly TextBlock amountText;
+        private readonly Border chipBorder;
+
+        public ChangeChip()
+        {
+            triangle = new Path { Width = 5.5, Height = 5.5, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 1.5, 0), VerticalAlignment = VerticalAlignment.Center };
+            amountText = new TextBlock { FontSize = 9.5, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
+            chipBorder = new Border
+            {
+                CornerRadius = new CornerRadius(6.5),
+                Height = 13,
+                Padding = new Thickness(3.5, 0, 4, 0),
+                Margin = new Thickness(3, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { triangle, amountText } },
+            };
+        }
+
+        public FrameworkElement View => chipBorder;
+
+        public void Show(Geometry? triangleGeometry, string amount, Color changeColor, Brush chipBackground)
+        {
+            triangle.Data = triangleGeometry;
+            triangle.Fill = new SolidColorBrush(changeColor);
+            triangle.Visibility = triangleGeometry is null ? Visibility.Collapsed : Visibility.Visible;
+            amountText.Text = amount;
+            amountText.Foreground = new SolidColorBrush(changeColor);
+            chipBorder.Background = chipBackground;
+            chipBorder.Visibility = Visibility.Visible;
+        }
+    }
 }

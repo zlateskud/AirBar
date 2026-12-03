@@ -8,12 +8,9 @@ const hostBridge = window.chrome && window.chrome.webview ? window.chrome.webvie
 const CHOOSER_ROW_LIMIT = 60;
 
 const ICON_PATHS = {
-  trendUp: 'M2.5 11.5l4-4 2.5 2.5 4.5-4.5M9.5 5.5h4v4',
-  trendDown: 'M2.5 4.5l4 4 2.5-2.5 4.5 4.5M9.5 10.5h4v-4',
-  trendFlat: 'M2.5 8h11',
   arrowUp: 'M8 12.5v-9M4 7.5l4-4 4 4',
   arrowDown: 'M8 3.5v9M4 8.5l4 4 4-4',
-  dash: 'M4.5 8h7',
+  equals: 'M4.5 6h7M4.5 10h7',
 };
 const STAR_PATH = 'M8 2.2l1.8 3.7 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4L2.2 6.5l4-.6z';
 
@@ -79,15 +76,17 @@ function currencySymbol(currency) {
   return { EUR: '€', USD: '$', GBP: '£' }[currency] || currency;
 }
 
-/** A trend arrow and the size of the move; empty when there is nothing to compare with. */
+const TRIANGLE_UP_PATH = 'M8 3l5.5 9.5h-11z';
+const TRIANGLE_DOWN_PATH = 'M2.5 3.5h11L8 13z';
+
+/** The change since yesterday as a chip: ▲.02 red, ▼.02 green, = grey; empty when there is nothing to compare with. */
 function changeHtml(rateChange, decimals) {
   if (rateChange === null || rateChange === undefined) return '';
   const changeDirection = Math.sign(Number(rateChange.toFixed(decimals)));
-  if (changeDirection === 0) return '<span class="change is-flat" title="same as yesterday">same</span>';
-  const directionName = changeDirection > 0 ? 'up' : changeDirection < 0 ? 'down' : 'flat';
-  const iconName = changeDirection > 0 ? 'trendUp' : changeDirection < 0 ? 'trendDown' : 'trendFlat';
-  const spokenChange = changeDirection > 0 ? 'up' : changeDirection < 0 ? 'down' : 'unchanged';
-  return `<span class="change is-${directionName}" title="${spokenChange} since yesterday">${iconSvg(iconName)}${formatRate(Math.abs(rateChange), decimals)}</span>`;
+  if (changeDirection === 0) return '<span class="change is-flat" title="the same as yesterday">= same</span>';
+  const directionName = changeDirection > 0 ? 'up' : 'down';
+  const trianglePath = changeDirection > 0 ? TRIANGLE_UP_PATH : TRIANGLE_DOWN_PATH;
+  return `<span class="change is-${directionName}" title="${directionName} since yesterday"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${trianglePath}" fill="currentColor"/></svg>${formatRate(Math.abs(rateChange), decimals)}</span>`;
 }
 
 function renderSnapshot(ratesSnapshot) {
@@ -206,7 +205,7 @@ function renderForecast(ratesSnapshot) {
 
   ratesUi.forecastCard.className = `forecast-card glass-card${kind === 'likely' ? ` is-likely-${directionName}` : ''}`;
   ratesUi.forecastBadge.className = `forecast-badge is-${kind} is-${directionName}`;
-  const badgeIconName = direction > 0 ? 'arrowUp' : direction < 0 ? 'arrowDown' : 'dash';
+  const badgeIconName = direction > 0 ? 'arrowUp' : direction < 0 ? 'arrowDown' : 'equals';
   ratesUi.forecastBadge.innerHTML = iconSvg(badgeIconName, 2.4);
   ratesUi.forecastDay.textContent = `Tomorrow, ${ratesSnapshot.tomorrowLabel}`;
   const directionWord = direction > 0 ? 'up' : 'down';

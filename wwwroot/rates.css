@@ -9,10 +9,13 @@
   --up: #ffb44d;
   --down: #6cb6ff;
   --flat: #9d9ba8;
-  --up-surface: #2b2620;
-  --up-line: #5a4526;
-  --down-surface: #1f2630;
-  --down-line: #2f4a66;
+  /* A rate going up (a euro is worth more lei) is red, down is green; amber and blue stay for the chart's lines. */
+  --rise: #ff6b6b;
+  --fall: #4ade80;
+  --rise-surface: #2e2124;
+  --rise-line: #5e3036;
+  --fall-surface: #1d2b23;
+  --fall-line: #2c5a3c;
   color-scheme: dark;
 }
 
@@ -72,11 +75,12 @@ body.is-empty .history { display: none; }
 .offer-office { font-size: 12px; color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .offer-more { font-size: 11px; color: var(--text-muted); }
 
-.change { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.change svg { width: 1em; height: 1em; flex: none; }
-.change.is-up { color: var(--up); }
-.change.is-down { color: var(--down); }
-.change.is-flat { color: var(--flat); }
+/* The same chip as on the tile: ▲.02 red, ▼.02 green, = grey. */
+.change { display: inline-flex; align-items: center; gap: 3px; height: 19px; padding: 0 7px; border-radius: 10px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.change svg { width: 0.7em; height: 0.7em; flex: none; }
+.change.is-up { color: var(--rise); background: rgba(255, 107, 107, 0.17); }
+.change.is-down { color: var(--fall); background: rgba(74, 222, 128, 0.15); }
+.change.is-flat { color: var(--flat); background: rgba(255, 255, 255, 0.07); }
 
 .reference-rates { display: flex; gap: 10px; font-size: 12px; }
 .reference-pill { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 8px 11px; border-radius: 12px; }
@@ -85,17 +89,17 @@ body.is-empty .history { display: none; }
 .reference-value .change { font-size: 11.5px; }
 
 .forecast-card { display: flex; flex-direction: column; gap: 8px; padding: 13px; }
-.forecast-card.is-likely-up { background: var(--up-surface); box-shadow: inset 0 0 0 1px var(--up-line); }
-.forecast-card.is-likely-down { background: var(--down-surface); box-shadow: inset 0 0 0 1px var(--down-line); }
+.forecast-card.is-likely-up { background: var(--rise-surface); box-shadow: inset 0 0 0 1px var(--rise-line); }
+.forecast-card.is-likely-down { background: var(--fall-surface); box-shadow: inset 0 0 0 1px var(--fall-line); }
 .forecast-head { display: flex; align-items: center; gap: 10px; }
 .forecast-badge { flex: none; width: 38px; height: 38px; border-radius: 19px; display: grid; place-items: center; }
 .forecast-badge svg { width: 19px; height: 19px; }
 .forecast-badge.is-likely { color: #1c1c22; }
-.forecast-badge.is-likely.is-up { background: var(--up); }
-.forecast-badge.is-likely.is-down { background: var(--down); }
+.forecast-badge.is-likely.is-up { background: var(--rise); }
+.forecast-badge.is-likely.is-down { background: var(--fall); }
 .forecast-badge.is-lean { border: 2px dashed currentColor; }
-.forecast-badge.is-lean.is-up { color: var(--up); }
-.forecast-badge.is-lean.is-down { color: var(--down); }
+.forecast-badge.is-lean.is-up { color: var(--rise); }
+.forecast-badge.is-lean.is-down { color: var(--fall); }
 .forecast-badge.is-none { border: 2px solid #5a5866; color: var(--flat); }
 .forecast-title-block { flex: 1; min-width: 0; }
 .forecast-day { font-size: 12px; color: var(--text-muted); }
@@ -105,8 +109,8 @@ body.is-empty .history { display: none; }
 .forecast-percent-value { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .forecast-meter { height: 6px; border-radius: 3px; background: #34343e; overflow: hidden; }
 .forecast-meter-fill { height: 100%; border-radius: 3px; }
-.forecast-meter-fill.is-up { background: var(--up); }
-.forecast-meter-fill.is-down { background: var(--down); }
+.forecast-meter-fill.is-up { background: var(--rise); }
+.forecast-meter-fill.is-down { background: var(--fall); }
 .forecast-meter-fill.is-lean { opacity: 0.6; }
 .official-tomorrow { display: none; justify-content: space-between; align-items: center; padding: 7px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.18); font-size: 12px; color: var(--text-soft); }
 .official-tomorrow.is-visible { display: flex; }
