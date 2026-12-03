@@ -124,7 +124,7 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
         modelRow.Panel.Visibility = hasModelRow ? Visibility.Visible : Visibility.Collapsed;
         if (modelLimit is not null)
         {
-            // A model's own limit keeps its lilac (as in other usage monitors) until it needs a warning colour.
+            // A model's own limit keeps a lighter terracotta until it needs a warning colour.
             Color modelColor = modelLimit.Percent >= WarningPercent ? LimitColor(modelLimit, isHeadingForLimit: false) : ModelColor();
             modelRow.SetLabel(modelLimit.Label);
             modelRow.Show(modelLimit, now, isCompact, isStale, modelColor, rowHeight, modelColor);
@@ -164,7 +164,8 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
         return palette.IsLight ? Color.FromRgb(0xB5, 0x5A, 0x3C) : Color.FromRgb(0xE0, 0x8A, 0x6C);
     }
 
-    private Color ModelColor() => palette.IsLight ? Color.FromRgb(0x6B, 0x52, 0xC8) : Color.FromRgb(0xC3, 0xB3, 0xFF);
+    /// <summary>A lighter terracotta: the model's limit stays in Claude's colour family, apart from the radio's violet.</summary>
+    private Color ModelColor() => palette.IsLight ? Color.FromRgb(0xB0, 0x60, 0x3F) : Color.FromRgb(0xF0, 0xB0, 0x9A);
 
     private static string BuildTooltip(ClaudeUsageSnapshot? usageSnapshot, DateTimeOffset now)
     {

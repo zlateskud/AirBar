@@ -50,7 +50,8 @@ internal sealed class RatesTile : ITaskbarTile
 
     public event Action? AccentChanged;
 
-    public Color AccentColor => palette.IsLight ? Color.FromRgb(0x16, 0x62, 0xC4) : Color.FromRgb(0x6C, 0xB6, 0xFF);
+    /// <summary>Teal names the rates widget; blue stays free to mean "down".</summary>
+    public Color AccentColor => palette.IsLight ? Color.FromRgb(0x0F, 0x80, 0x6B) : Color.FromRgb(0x5F, 0xD3, 0xB5);
 
     public RatesTile()
     {
@@ -275,10 +276,10 @@ internal sealed class RatesTile : ITaskbarTile
         _ => palette.Secondary,
     };
 
-    /// <summary>The same teal and lilac as the popup's buy and sell icons, so they never read as up or down.</summary>
-    private Color BuyColor() => palette.IsLight ? Color.FromRgb(0x0F, 0x80, 0x6B) : Color.FromRgb(0x7F, 0xD6, 0xC2);
+    /// <summary>Buy and sell are told apart by their icon and word, so they stay neutral: colour is kept for up and down.</summary>
+    private Color BuyColor() => palette.Secondary;
 
-    private Color SellColor() => palette.IsLight ? Color.FromRgb(0x6B, 0x52, 0xC8) : Color.FromRgb(0xC3, 0xB3, 0xFF);
+    private Color SellColor() => palette.Secondary;
 
     private void ApplyCardBrush(bool isHovered) =>
         // Alpha 1 when idle: fully transparent pixels of a layered window let clicks fall through.

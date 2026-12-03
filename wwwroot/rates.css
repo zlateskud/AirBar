@@ -18,7 +18,7 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
-:root { --popup-glow: rgba(108, 182, 255, 0.13); }
+:root { --popup-glow: rgba(95, 211, 181, 0.13); }
 
 body {
   color: var(--text);
@@ -126,8 +126,8 @@ body.is-empty .offices { display: none; }
 
 .side-label { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .side-icon { flex: none; width: 15px; height: 15px; }
-.side-icon.is-buy { color: #7fd6c2; }
-.side-icon.is-sell { color: #c3b3ff; }
+.side-icon.is-buy,
+.side-icon.is-sell { color: var(--text-soft); }
 
 .offices { flex: 1 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .office-column { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 11px 4px; }
