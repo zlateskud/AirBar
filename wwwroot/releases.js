@@ -326,8 +326,6 @@ function showSongInBar(release) {
   ui.stationName.textContent = release.song;
   ui.sourceDot.className = 'source-dot youtube';
   ui.art.style.setProperty('--tile', '#000');
-  document.documentElement.style.setProperty('--accent', SONG_ACCENT);
-  document.documentElement.style.setProperty('--accent-soft', `color-mix(in srgb, ${SONG_ACCENT} 22%, transparent)`);
   setArtwork(songThumbnailUrl(release), false);
   showTrackText(release.artist);
   if ('mediaSession' in navigator) {

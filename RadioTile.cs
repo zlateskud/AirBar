@@ -28,7 +28,7 @@ internal sealed record PlayerStatus(
 /// Row 1: live equalizer + station name (scrolls on hover when too long).
 /// Row 2: a capsule with previous / play-pause / next, and an R | K switch between Radio Record and Kiss FM
 /// (left out in the compact layout).
-/// Bottom: a thin volume line in the station's colour.
+/// Bottom: a thin volume line in the radio's violet.
 /// </summary>
 internal sealed class RadioTile : ITaskbarTile
 {
@@ -313,7 +313,8 @@ internal sealed class RadioTile : ITaskbarTile
     private void RenderStatus()
     {
         PlayerStatus? playerStatus = lastStatus;
-        accentColor = ReadableAccent(playerStatus?.AccentHex);
+        // The radio's own violet, the same as its card edge and its player, whatever the station.
+        accentColor = AccentColor;
 
         var accentBrush = new SolidColorBrush(accentColor);
         foreach (Rectangle equalizerBar in equalizerBars)
@@ -442,70 +443,6 @@ internal sealed class RadioTile : ITaskbarTile
     private void ApplyCardBrush(bool isHovered) =>
         // Alpha 1 when idle: fully transparent pixels of a layered window let clicks fall through.
         card.Background = isHovered ? palette.Tint(0x0D) : new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
-
-    /// <summary>The station colour, nudged so it stays legible against the taskbar.</summary>
-    private Color ReadableAccent(string? accentHex)
-    {
-        Color stationColor;
-        try
-        {
-            stationColor = string.IsNullOrEmpty(accentHex) ? palette.Primary : (Color)ColorConverter.ConvertFromString(accentHex);
-        }
-        catch (Exception colorException) when (colorException is FormatException or NotSupportedException)
-        {
-            return palette.Primary;
-        }
-
-        // Adjust lightness in HSL and keep (or lift) saturation, so the colour stays vivid.
-        // Mixing with white instead washed every station out to a pale grey-pink.
-        (double hue, double saturation, double lightness) = ToHsl(stationColor);
-        bool isChromatic = saturation > 0.15;
-        double vividSaturation = isChromatic ? Math.Max(saturation, 0.62) : saturation;
-        double readableLightness = palette.IsLight ? Math.Clamp(lightness, 0.30, 0.45) : Math.Clamp(lightness, 0.64, 0.76);
-        return FromHsl(hue, vividSaturation, readableLightness);
-    }
-
-    private static (double Hue, double Saturation, double Lightness) ToHsl(Color sourceColor)
-    {
-        double red = sourceColor.R / 255.0;
-        double green = sourceColor.G / 255.0;
-        double blue = sourceColor.B / 255.0;
-        double maximum = Math.Max(red, Math.Max(green, blue));
-        double minimum = Math.Min(red, Math.Min(green, blue));
-        double lightness = (maximum + minimum) / 2;
-        double chroma = maximum - minimum;
-        if (chroma < 1e-6)
-        {
-            return (0, 0, lightness);
-        }
-
-        double saturation = chroma / (1 - Math.Abs(2 * lightness - 1));
-        double hue = maximum == red ? (green - blue) / chroma % 6
-            : maximum == green ? (blue - red) / chroma + 2
-            : (red - green) / chroma + 4;
-        hue = (hue * 60 + 360) % 360;
-        return (hue, saturation, lightness);
-    }
-
-    private static Color FromHsl(double hue, double saturation, double lightness)
-    {
-        double chroma = (1 - Math.Abs(2 * lightness - 1)) * saturation;
-        double secondary = chroma * (1 - Math.Abs(hue / 60 % 2 - 1));
-        double offset = lightness - chroma / 2;
-        (double red, double green, double blue) = hue switch
-        {
-            < 60 => (chroma, secondary, 0.0),
-            < 120 => (secondary, chroma, 0.0),
-            < 180 => (0.0, chroma, secondary),
-            < 240 => (0.0, secondary, chroma),
-            < 300 => (secondary, 0.0, chroma),
-            _ => (chroma, 0.0, secondary),
-        };
-        return Color.FromRgb(
-            (byte)Math.Round((red + offset) * 255),
-            (byte)Math.Round((green + offset) * 255),
-            (byte)Math.Round((blue + offset) * 255));
-    }
 
     private Border CreateCapsuleButton(Path glyph, string command, string tooltipText)
     {

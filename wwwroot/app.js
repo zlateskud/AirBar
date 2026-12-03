@@ -378,8 +378,6 @@ function renderCurrentStation() {
   ui.stationName.textContent = station.title;
   ui.sourceDot.className = `source-dot ${station.source}`;
   ui.art.style.setProperty('--tile', station.tileColor);
-  document.documentElement.style.setProperty('--accent', station.accentColor);
-  document.documentElement.style.setProperty('--accent-soft', `color-mix(in srgb, ${station.accentColor} 22%, transparent)`);
   renderTrack();
 }
 

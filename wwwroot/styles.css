@@ -6,8 +6,9 @@
   --text: #f2f1f4;
   --text-muted: #8d8b96;
   --text-faint: #5d5b66;
-  --accent: #ff4f7a;
-  --accent-soft: rgba(255, 79, 122, 0.18);
+  /* The radio's own colour: the same violet as its card edge in the taskbar, whatever the station. */
+  --accent: #a78bfa;
+  --accent-soft: rgba(167, 139, 250, 0.2);
   --record: #ff6a2b;
   --kiss: #ff3131;
   --new: #ff4f7a;
