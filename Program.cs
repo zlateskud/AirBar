@@ -42,6 +42,7 @@ public static class Program
         ratesTile.CurrencyStepRequested += ratesService.StepCurrency;
 
         using var trayIcon = new TrayIcon(
+            taskbarHost,
             widgetWindow,
             ratesService,
             isShown => taskbarHost.SetTileShown(ratesTile, isShown),

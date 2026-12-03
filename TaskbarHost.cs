@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -36,7 +38,10 @@ internal sealed class TaskbarHost : IDisposable
     private readonly StackPanel tileRow;
     private readonly DispatcherTimer placementTimer;
 
+    private static readonly string StripSettingsPath = Path.Combine(SharedWebViewEnvironment.AppDataFolder, "strip.json");
+
     private HwndSource? childSource;
+    private string? preferredDisplayName;
     private IntPtr attachedTaskbarHandle;
     private NativeMethods.ScreenRect lastPlacement;
     private TaskbarPalette? currentPalette;
@@ -78,7 +83,26 @@ internal sealed class TaskbarHost : IDisposable
 
         placementTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         placementTimer.Tick += (_, _) => Attach();
+        preferredDisplayName = ReadPreferredDisplayName();
         ApplyTheme();
+    }
+
+    /// <summary>
+    /// The monitor the user chose for the strip (a display's device name), or null for automatic:
+    /// next to other taskbar widgets, else the main display. A chosen monitor that is unplugged falls back to automatic.
+    /// </summary>
+    public string? PreferredDisplayName
+    {
+        get => preferredDisplayName;
+        set
+        {
+            preferredDisplayName = value;
+            SavePreferredDisplayName(value);
+            if (IsAttached)
+            {
+                Attach();
+            }
+        }
     }
 
     public bool IsAttached => childSource is not null && !childSource.IsDisposed;
@@ -163,7 +187,7 @@ internal sealed class TaskbarHost : IDisposable
 
     private void Attach()
     {
-        IntPtr taskbarHandle = NativeMethods.FindTaskbar(IsAttached ? childSource!.Handle : IntPtr.Zero, attachedTaskbarHandle);
+        IntPtr taskbarHandle = NativeMethods.FindTaskbar(IsAttached ? childSource!.Handle : IntPtr.Zero, attachedTaskbarHandle, preferredDisplayName);
         if (taskbarHandle == IntPtr.Zero)
         {
             DestroyChild();
@@ -352,6 +376,40 @@ internal sealed class TaskbarHost : IDisposable
 
     private void PaintAccentEdge(int tileIndex) =>
         accentEdges[tileIndex].Background = new SolidColorBrush(tiles[tileIndex].AccentColor);
+
+    private static string? ReadPreferredDisplayName()
+    {
+        try
+        {
+            if (!File.Exists(StripSettingsPath))
+            {
+                return null;
+            }
+
+            using JsonDocument stripSettings = JsonDocument.Parse(File.ReadAllText(StripSettingsPath));
+            return stripSettings.RootElement.TryGetProperty("preferredDisplayName", out JsonElement displayNameElement)
+                && displayNameElement.ValueKind == JsonValueKind.String
+                ? displayNameElement.GetString()
+                : null;
+        }
+        catch (Exception readException) when (readException is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static void SavePreferredDisplayName(string? displayName)
+    {
+        try
+        {
+            Directory.CreateDirectory(SharedWebViewEnvironment.AppDataFolder);
+            File.WriteAllText(StripSettingsPath, JsonSerializer.Serialize(new { preferredDisplayName = displayName }));
+        }
+        catch (Exception writeException) when (writeException is IOException or UnauthorizedAccessException)
+        {
+            // The choice holds for this run.
+        }
+    }
 
     private static bool ReadTaskbarUsesLightTheme()
     {

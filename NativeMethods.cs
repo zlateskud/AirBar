@@ -148,24 +148,44 @@ internal static class NativeMethods
         return (slotLeft, slotRight);
     }
 
-    /// <summary>
-    /// Picks the taskbar to live in. With several monitors, each has its own taskbar (Shell_TrayWnd on the primary,
-    /// Shell_SecondaryTrayWnd on the others): follow the one that hosts other apps' widgets (e.g. the usage monitor),
-    /// so the two always sit side by side; with no neighbour anywhere, use the primary taskbar.
-    /// </summary>
-    public static IntPtr FindTaskbar(IntPtr ownChildHandle, IntPtr currentTaskbarHandle)
+    /// <summary>One monitor that has a taskbar, as the "Show on" menu lists it.</summary>
+    public sealed record TaskbarDisplay(string DeviceName, string Label, bool IsPrimary);
+
+    /// <summary>Every monitor with a taskbar: "Main display (1920×1200)", "Display 2 (1920×1080)", …</summary>
+    public static List<TaskbarDisplay> ListTaskbarDisplays()
     {
-        var taskbarHandles = new List<IntPtr>();
-        IntPtr primaryTaskbarHandle = FindWindow("Shell_TrayWnd", null);
-        if (primaryTaskbarHandle != IntPtr.Zero)
+        var taskbarDisplays = new List<TaskbarDisplay>();
+        foreach (IntPtr taskbarHandle in ListTaskbarHandles())
         {
-            taskbarHandles.Add(primaryTaskbarHandle);
+            System.Windows.Forms.Screen taskbarScreen = System.Windows.Forms.Screen.FromHandle(taskbarHandle);
+            string sizeText = $"{taskbarScreen.Bounds.Width}×{taskbarScreen.Bounds.Height}";
+            string displayNumber = new string(taskbarScreen.DeviceName.Where(char.IsDigit).ToArray());
+            string displayLabel = taskbarScreen.Primary
+                ? $"Main display ({sizeText})"
+                : $"Display {(displayNumber.Length > 0 ? displayNumber : "2")} ({sizeText})";
+            taskbarDisplays.Add(new TaskbarDisplay(taskbarScreen.DeviceName, displayLabel, taskbarScreen.Primary));
         }
 
-        IntPtr secondaryTaskbarHandle = IntPtr.Zero;
-        while ((secondaryTaskbarHandle = FindWindowEx(IntPtr.Zero, secondaryTaskbarHandle, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero)
+        return taskbarDisplays.OrderByDescending(taskbarDisplay => taskbarDisplay.IsPrimary).ThenBy(taskbarDisplay => taskbarDisplay.DeviceName).ToList();
+    }
+
+    /// <summary>
+    /// Picks the taskbar to live in. With several monitors, each has its own taskbar (Shell_TrayWnd on the primary,
+    /// Shell_SecondaryTrayWnd on the others). A display the user chose wins while it is connected; otherwise follow
+    /// the taskbar that hosts other apps' widgets, so they sit side by side, and with no neighbour use the primary.
+    /// </summary>
+    public static IntPtr FindTaskbar(IntPtr ownChildHandle, IntPtr currentTaskbarHandle, string? preferredDisplayName)
+    {
+        List<IntPtr> taskbarHandles = ListTaskbarHandles();
+        IntPtr primaryTaskbarHandle = FindWindow("Shell_TrayWnd", null);
+        if (preferredDisplayName is not null)
         {
-            taskbarHandles.Add(secondaryTaskbarHandle);
+            IntPtr preferredTaskbarHandle = taskbarHandles.FirstOrDefault(taskbarHandle =>
+                System.Windows.Forms.Screen.FromHandle(taskbarHandle).DeviceName == preferredDisplayName);
+            if (preferredTaskbarHandle != IntPtr.Zero)
+            {
+                return preferredTaskbarHandle;
+            }
         }
 
         foreach (IntPtr taskbarHandle in taskbarHandles)
@@ -181,6 +201,24 @@ internal static class NativeMethods
 
         IntPtr neighbourTaskbarHandle = taskbarHandles.FirstOrDefault(taskbarHandle => LiveNeighbourWidgets(taskbarHandle).Any());
         return neighbourTaskbarHandle != IntPtr.Zero ? neighbourTaskbarHandle : primaryTaskbarHandle;
+    }
+
+    private static List<IntPtr> ListTaskbarHandles()
+    {
+        var taskbarHandles = new List<IntPtr>();
+        IntPtr primaryTaskbarHandle = FindWindow("Shell_TrayWnd", null);
+        if (primaryTaskbarHandle != IntPtr.Zero)
+        {
+            taskbarHandles.Add(primaryTaskbarHandle);
+        }
+
+        IntPtr secondaryTaskbarHandle = IntPtr.Zero;
+        while ((secondaryTaskbarHandle = FindWindowEx(IntPtr.Zero, secondaryTaskbarHandle, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero)
+        {
+            taskbarHandles.Add(secondaryTaskbarHandle);
+        }
+
+        return taskbarHandles;
     }
 
     private static int FindTaskListLeft(IntPtr taskbarHandle, ScreenRect taskbarBounds)

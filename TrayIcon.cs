@@ -22,6 +22,7 @@ internal sealed class TrayIcon : IDisposable
     private readonly ContextMenuStrip trayContextMenu;
 
     internal TrayIcon(
+        TaskbarHost taskbarHost,
         WidgetWindow widgetWindow,
         RatesService ratesService,
         Action<bool> setRatesTileShown,
@@ -51,6 +52,7 @@ internal sealed class TrayIcon : IDisposable
 
         ToolStripMenuItem ratesMenuEntry = CreateRatesMenu(ratesService, setRatesTileShown);
         ToolStripMenuItem claudeUsageMenuEntry = CreateClaudeUsageMenu(claudeUsageService, setClaudeUsageTileShown);
+        ToolStripMenuItem displayMenuEntry = CreateDisplayMenu(taskbarHost);
         trayContextMenu = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true };
         trayContextMenu.Items.AddRange([
             toggleVisibilityMenuEntry,
@@ -62,6 +64,7 @@ internal sealed class TrayIcon : IDisposable
             claudeUsageMenuEntry,
             new ToolStripSeparator(),
             taskbarModeMenuEntry,
+            displayMenuEntry,
             topmostMenuEntry,
             autostartMenuEntry,
             new ToolStripSeparator(),
@@ -96,6 +99,39 @@ internal sealed class TrayIcon : IDisposable
 
     /// <summary>The same menu opens from the tray icon and from a right-click on any tile.</summary>
     public void ShowMenuAtCursor() => trayContextMenu.Show(Cursor.Position);
+
+    /// <summary>
+    /// "Show on" submenu: Automatic (next to other taskbar widgets, else the main display) or one monitor.
+    /// Built each time it opens, so it lists the monitors connected right now.
+    /// </summary>
+    private static ToolStripMenuItem CreateDisplayMenu(TaskbarHost taskbarHost)
+    {
+        var displayMenuEntry = new ToolStripMenuItem("Show on");
+        var displayDropDown = (ToolStripDropDownMenu)displayMenuEntry.DropDown;
+        displayDropDown.ShowImageMargin = false;
+        displayDropDown.ShowCheckMargin = true;
+        displayMenuEntry.DropDownItems.Add(new ToolStripMenuItem("Automatic"));
+        displayMenuEntry.DropDownOpening += (_, _) =>
+        {
+            displayMenuEntry.DropDownItems.Clear();
+            displayMenuEntry.DropDownItems.Add(new ToolStripMenuItem(
+                "Automatic", null, (_, _) => taskbarHost.PreferredDisplayName = null)
+            {
+                Checked = taskbarHost.PreferredDisplayName is null,
+                ToolTipText = "Next to other taskbar widgets, or on the main display",
+            });
+            displayMenuEntry.DropDownItems.Add(new ToolStripSeparator());
+            foreach (NativeMethods.TaskbarDisplay taskbarDisplay in NativeMethods.ListTaskbarDisplays())
+            {
+                displayMenuEntry.DropDownItems.Add(new ToolStripMenuItem(
+                    taskbarDisplay.Label, null, (_, _) => taskbarHost.PreferredDisplayName = taskbarDisplay.DeviceName)
+                {
+                    Checked = taskbarHost.PreferredDisplayName == taskbarDisplay.DeviceName,
+                });
+            }
+        };
+        return displayMenuEntry;
+    }
 
     /// <summary>"Claude usage" submenu: show the tile or not, refresh now.</summary>
     private static ToolStripMenuItem CreateClaudeUsageMenu(ClaudeUsageService claudeUsageService, Action<bool> setClaudeUsageTileShown)
