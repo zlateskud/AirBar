@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading;
 using System.Windows;
 using AirBar.Rates;
+using AirBar.Usage;
 
 namespace AirBar;
 
@@ -21,12 +22,17 @@ public static class Program
         MigrateLegacyDataFolder();
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
 
-        // The taskbar strip, left to right: the radio, then today's exchange rate.
+        // The taskbar strip, left to right: Claude usage, the radio, then today's exchange rate.
+        var claudeUsageTile = new ClaudeUsageTile();
         var radioTile = new RadioTile();
         var ratesTile = new RatesTile();
-        var taskbarHost = new TaskbarHost([radioTile, ratesTile]);
+        var taskbarHost = new TaskbarHost([claudeUsageTile, radioTile, ratesTile]);
+        var claudeUsageService = new ClaudeUsageService(SharedWebViewEnvironment.AppDataFolder);
         var ratesService = new RatesService(SharedWebViewEnvironment.AppDataFolder);
+        taskbarHost.SetTileShown(claudeUsageTile, claudeUsageService.IsTileShown);
         taskbarHost.SetTileShown(ratesTile, ratesService.IsTileShown);
+        claudeUsageService.SnapshotChanged += claudeUsageTile.UpdateSnapshot;
+        claudeUsageTile.RefreshRequested += () => _ = claudeUsageService.RefreshNowAsync();
 
         var widgetWindow = new WidgetWindow(taskbarHost, radioTile);
         var ratesWindow = new RatesWindow(ratesService, taskbarHost, ratesTile);
@@ -34,10 +40,17 @@ public static class Program
         ratesTile.ToggleRequested += ratesWindow.ToggleAboveTile;
         ratesTile.CurrencyStepRequested += ratesService.StepCurrency;
 
-        using var trayIcon = new TrayIcon(widgetWindow, ratesService, isShown => taskbarHost.SetTileShown(ratesTile, isShown));
+        using var trayIcon = new TrayIcon(
+            widgetWindow,
+            ratesService,
+            isShown => taskbarHost.SetTileShown(ratesTile, isShown),
+            claudeUsageService,
+            isShown => taskbarHost.SetTileShown(claudeUsageTile, isShown));
         ratesTile.MenuRequested += trayIcon.ShowMenuAtCursor;
+        claudeUsageTile.MenuRequested += trayIcon.ShowMenuAtCursor;
         widgetWindow.Show();
         ratesService.Start();
+        claudeUsageService.Start();
         application.Run();
     }
 

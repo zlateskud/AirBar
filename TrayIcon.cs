@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using AirBar.Rates;
+using AirBar.Usage;
 using Microsoft.Win32;
 
 namespace AirBar;
@@ -20,7 +21,12 @@ internal sealed class TrayIcon : IDisposable
     private readonly ToolStripMenuItem autostartMenuEntry;
     private readonly ContextMenuStrip trayContextMenu;
 
-    internal TrayIcon(WidgetWindow widgetWindow, RatesService ratesService, Action<bool> setRatesTileShown)
+    internal TrayIcon(
+        WidgetWindow widgetWindow,
+        RatesService ratesService,
+        Action<bool> setRatesTileShown,
+        ClaudeUsageService claudeUsageService,
+        Action<bool> setClaudeUsageTileShown)
     {
         this.widgetWindow = widgetWindow;
         MigrateLegacyAutostart();
@@ -44,6 +50,7 @@ internal sealed class TrayIcon : IDisposable
         var exitMenuEntry = new ToolStripMenuItem("Exit", null, (_, _) => widgetWindow.ExitApplication());
 
         ToolStripMenuItem ratesMenuEntry = CreateRatesMenu(ratesService, setRatesTileShown);
+        ToolStripMenuItem claudeUsageMenuEntry = CreateClaudeUsageMenu(claudeUsageService, setClaudeUsageTileShown);
         trayContextMenu = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true };
         trayContextMenu.Items.AddRange([
             toggleVisibilityMenuEntry,
@@ -52,6 +59,7 @@ internal sealed class TrayIcon : IDisposable
             new ToolStripMenuItem("Kiss FM", null, (_, _) => widgetWindow.SendPlayerCommand("source:kiss")),
             new ToolStripSeparator(),
             ratesMenuEntry,
+            claudeUsageMenuEntry,
             new ToolStripSeparator(),
             taskbarModeMenuEntry,
             topmostMenuEntry,
@@ -88,6 +96,27 @@ internal sealed class TrayIcon : IDisposable
 
     /// <summary>The same menu opens from the tray icon and from a right-click on any tile.</summary>
     public void ShowMenuAtCursor() => trayContextMenu.Show(Cursor.Position);
+
+    /// <summary>"Claude usage" submenu: show the tile or not, refresh now.</summary>
+    private static ToolStripMenuItem CreateClaudeUsageMenu(ClaudeUsageService claudeUsageService, Action<bool> setClaudeUsageTileShown)
+    {
+        var showTileMenuEntry = new ToolStripMenuItem("Show in taskbar") { Checked = claudeUsageService.IsTileShown };
+        showTileMenuEntry.Click += (_, _) =>
+        {
+            bool isShown = !claudeUsageService.IsTileShown;
+            claudeUsageService.SetTileShown(isShown);
+            setClaudeUsageTileShown(isShown);
+        };
+        var refreshMenuEntry = new ToolStripMenuItem("Refresh now", null, (_, _) => _ = claudeUsageService.RefreshNowAsync());
+        var claudeUsageMenuEntry = new ToolStripMenuItem("Claude usage");
+        var claudeUsageDropDown = (ToolStripDropDownMenu)claudeUsageMenuEntry.DropDown;
+        claudeUsageDropDown.ShowImageMargin = false;
+        claudeUsageDropDown.ShowCheckMargin = true;
+        claudeUsageMenuEntry.DropDownItems.Add(showTileMenuEntry);
+        claudeUsageMenuEntry.DropDownItems.Add(refreshMenuEntry);
+        claudeUsageMenuEntry.DropDownOpening += (_, _) => showTileMenuEntry.Checked = claudeUsageService.IsTileShown;
+        return claudeUsageMenuEntry;
+    }
 
     /// <summary>"Exchange rates" submenu: show the tile, pick the currency, limit the best rates to banks.</summary>
     private static ToolStripMenuItem CreateRatesMenu(RatesService ratesService, Action<bool> setRatesTileShown)

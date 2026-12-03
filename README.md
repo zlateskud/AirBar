@@ -1,7 +1,7 @@
 # AirBar
 
-A tiny strip of widgets that lives **inside the Windows 11 taskbar**: an internet-radio player and today's best
-exchange rate in Moldova. Switch stations, play/pause, change the volume and see whether the euro went up or down
+A tiny strip of widgets that lives **inside the Windows 11 taskbar**: Claude usage, an internet-radio player and
+today's best exchange rate in Moldova. Switch stations, play/pause, change the volume and see whether the euro went up or down
 without opening anything.
 
 It plays every station of [Radio Record](https://www.radiorecord.ru/) (117+) and [Kiss FM Moldova](https://www.kissfm.md/)
@@ -34,6 +34,7 @@ It plays every station of [Radio Record](https://www.radiorecord.ru/) (117+) and
 - **Media keys and the Windows media flyout** are hooked up through the Media Session API.
 - **Exchange rate tile.** Today's best rate in Moldova from [curs.md](https://www.curs.md/ro/curs_valutar_banci) (banks and exchange offices): what you pay for a euro / what you get for one, a trend arrow with the change since yesterday, and a circle for tomorrow. A solid circle means BNM has already set tomorrow's official rate (published around 16:00); a dashed one is only a lean; a dash means no signal. Scroll over it to switch EUR → USD → RON → GBP. A click opens the details: who has the best rate, banks' typical rate, BNM today and tomorrow, a 30-day chart, and where to buy or sell.
 - **An honest forecast.** Tested on 90 days of data: once BNM has set tomorrow's rate, banks' typical rate went the same way the next day 75% of the time (79% after larger moves); before that, yesterday's direction carried on only 57% of the time, and the tile says it is only a lean. AirBar also keeps score of its own forecasts and shows the record. It is a hint, not financial advice.
+- **Claude usage tile.** The 5-hour session and the week as thin bars with the time to reset, the same numbers Claude Code's `/usage` shows. Bars turn amber from 70% (or when the current pace would hit the session limit before it resets) and red from 90%; the tooltip adds per-model weekly limits and when the session would run out at this pace. It reads Claude Code's own sign-in (`~/.claude/.credentials.json`) and sends the token only to api.anthropic.com; renewing it is left to Claude Code.
 - **Multiple monitors.** It goes to whichever taskbar hosts other taskbar widgets (such as a usage monitor), so the two always sit together, and to the main taskbar otherwise.
 - Follows the light or dark taskbar theme and is per-monitor DPI aware.
 
@@ -72,6 +73,7 @@ To have it start automatically, right-click the widget and choose **Start with W
 | `TaskbarHost.cs` | AirBar's strip in the taskbar: a WPF `HwndSource` created as a child window of `Shell_TrayWnd`, with per-pixel transparency. It finds the free slot between other embedded widgets and the Start button, lines the tiles up side by side, switches them to their compact layout when room runs out, follows the taskbar theme, and re-attaches itself if Explorer restarts. |
 | `ITaskbarTile.cs` | What a tile gives the host: its view, its full, minimum and compact widths, and how it reacts to the light or dark taskbar. |
 | `RadioTile.cs` | The mini player tile: equalizer and station name, previous / play-pause / next, the R \| K switch and the volume line. |
+| `Usage/` | The Claude usage tile. `ClaudeUsageClient` reads Claude Code's sign-in and Anthropic's usage endpoint, `ClaudeUsageService` polls every 3 minutes (10 after a 429), keeps the last good reading and projects the session's pace. |
 | `Rates/` | The exchange rate tile. `ExchangeRatesClient` reads curs.md's table (any date) and BNM's official XML, `ExchangeRatesStore` caches past days on disk, `RatesForecaster` holds the tested forecast rules, `RatesService` refreshes (every 30 min; BNM's next-day rate every 15 min from 15:30) and builds what the tile and the popup show, and `RatesWindow` hosts `wwwroot/rates.html`. |
 | `WidgetWindow.cs` | The full player: a borderless WPF window that hosts **WebView2**. The UI is plain HTML/CSS/JS in `wwwroot/`, and audio is played by Chromium's `<audio>` element. In taskbar mode the window is parked off screen rather than hidden, because WebView2 does not start media in a page that has never been visible. |
 | `NetworkBridge.cs` | Fetches what the page can't fetch itself: the Radio Record API sends no CORS headers, and ICY titles are read from the raw stream. It also reads YouTube channel feeds for new songs (public RSS, no API key) and drops Shorts by checking whether `/shorts/<id>` answers or redirects. Requests are limited to an allow-list of hosts. |
