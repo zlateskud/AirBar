@@ -65,7 +65,9 @@ To have it start automatically, right-click the widget and choose **Start with W
 
 | Part | What it does |
 |---|---|
-| `TaskbarWidget.cs` | The mini player: a WPF `HwndSource` created as a child window of `Shell_TrayWnd`, with per-pixel transparency. It finds the free slot between other embedded widgets and the Start button, and re-attaches itself if Explorer restarts. |
+| `TaskbarHost.cs` | AirBar's strip in the taskbar: a WPF `HwndSource` created as a child window of `Shell_TrayWnd`, with per-pixel transparency. It finds the free slot between other embedded widgets and the Start button, lines the tiles up side by side, switches them to their compact layout when room runs out, follows the taskbar theme, and re-attaches itself if Explorer restarts. |
+| `ITaskbarTile.cs` | What a tile gives the host: its view, its full, minimum and compact widths, and how it reacts to the light or dark taskbar. |
+| `RadioTile.cs` | The mini player tile: equalizer and station name, previous / play-pause / next, the R \| K switch and the volume line. |
 | `WidgetWindow.cs` | The full player: a borderless WPF window that hosts **WebView2**. The UI is plain HTML/CSS/JS in `wwwroot/`, and audio is played by Chromium's `<audio>` element. In taskbar mode the window is parked off screen rather than hidden, because WebView2 does not start media in a page that has never been visible. |
 | `NetworkBridge.cs` | Fetches what the page can't fetch itself: the Radio Record API sends no CORS headers, and ICY titles are read from the raw stream. It also reads YouTube channel feeds for new songs (public RSS, no API key) and drops Shorts by checking whether `/shorts/<id>` answers or redirects. Requests are limited to an allow-list of hosts. |
 | `wwwroot/releases.js` | The New tab: which channels to watch, turning upload titles into artist and song, the "new" badge and taskbar dot, following artists, and the embedded YouTube player. |

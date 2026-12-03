@@ -26,7 +26,8 @@ public sealed class WidgetWindow : Window
 
     private readonly WebView2 webView = new();
     private readonly WidgetPlacement savedPlacement;
-    private readonly TaskbarWidget taskbarWidget = new();
+    private readonly RadioTile radioTile = new();
+    private readonly TaskbarHost taskbarHost;
     private IntPtr windowHandle;
     private double compactHeight = 84;
     private bool isGrowingUp;
@@ -61,11 +62,12 @@ public sealed class WidgetWindow : Window
         Left = isTaskbarMode ? OffScreen : savedPlacement.Left ?? double.NaN;
         Top = isTaskbarMode ? OffScreen : savedPlacement.BarTop ?? double.NaN;
 
-        taskbarWidget.ToggleRequested += ToggleAboveTaskbarWidget;
-        taskbarWidget.CommandRequested += SendPlayerCommand;
-        taskbarWidget.VolumeStepRequested += volumeDirection =>
+        taskbarHost = new TaskbarHost([radioTile]);
+        radioTile.ToggleRequested += ToggleAboveTaskbarWidget;
+        radioTile.CommandRequested += SendPlayerCommand;
+        radioTile.VolumeStepRequested += volumeDirection =>
             PostToPage(new { type = "command", command = "volumeStep", delta = volumeDirection });
-        taskbarWidget.MenuRequested += () => ContextMenuRequested?.Invoke();
+        radioTile.MenuRequested += () => ContextMenuRequested?.Invoke();
 
         SourceInitialized += (_, _) =>
         {
@@ -83,7 +85,7 @@ public sealed class WidgetWindow : Window
             if (isTaskbarMode)
             {
                 ConcealPopup();
-                taskbarWidget.Start();
+                taskbarHost.Start();
             }
         };
         Deactivated += (_, _) =>
@@ -111,11 +113,11 @@ public sealed class WidgetWindow : Window
         {
             Topmost = true;
             ConcealPopup();
-            taskbarWidget.Start();
+            taskbarHost.Start();
         }
         else
         {
-            taskbarWidget.Stop();
+            taskbarHost.Stop();
             Topmost = savedPlacement.IsTopmost;
             Left = savedPlacement.Left ?? double.NaN;
             Top = savedPlacement.BarTop ?? double.NaN;
@@ -154,7 +156,7 @@ public sealed class WidgetWindow : Window
     public void ExitApplication()
     {
         SavePlacement();
-        taskbarWidget.Dispose();
+        taskbarHost.Dispose();
         webView.Dispose();
         Application.Current.Shutdown();
     }
@@ -193,7 +195,7 @@ public sealed class WidgetWindow : Window
             return;
         }
 
-        NativeMethods.ScreenRect? miniPlayerBounds = taskbarWidget.GetScreenBounds();
+        NativeMethods.ScreenRect? miniPlayerBounds = taskbarHost.GetTileScreenBounds(radioTile);
         if (miniPlayerBounds is null)
         {
             ShowWidget();
@@ -213,7 +215,7 @@ public sealed class WidgetWindow : Window
         NativeMethods.ScreenRect anchorBounds = miniPlayerBounds.Value;
         System.Drawing.Rectangle workAreaPixels = System.Windows.Forms.Screen.FromRectangle(System.Drawing.Rectangle.FromLTRB(
             anchorBounds.Left, anchorBounds.Top, anchorBounds.Right, anchorBounds.Bottom)).WorkingArea;
-        double targetScale = taskbarWidget.GetDpiScale();
+        double targetScale = taskbarHost.GetDpiScale();
         int popupWidthPixels = (int)Math.Round(Width * targetScale);
         int popupHeightPixels = (int)Math.Round(compactHeight * targetScale);
         int edgePixels = (int)Math.Round(4 * targetScale);
@@ -310,7 +312,7 @@ public sealed class WidgetWindow : Window
                 break;
             case "status":
                 PlayerStatus playerStatus = ReadPlayerStatus(messageRoot);
-                taskbarWidget.UpdateStatus(playerStatus);
+                radioTile.UpdateStatus(playerStatus);
                 NowPlayingChanged?.Invoke(string.IsNullOrEmpty(playerStatus.TrackLabel)
                     ? playerStatus.StationTitle
                     : $"{playerStatus.StationTitle} · {playerStatus.TrackLabel}");
@@ -534,8 +536,8 @@ public sealed class WidgetWindow : Window
         else if (message == NativeMethods.TaskbarCreatedMessage && isTaskbarMode)
         {
             // Explorer restarted: the old taskbar, and our child window in it, are gone.
-            taskbarWidget.Stop();
-            taskbarWidget.Start();
+            taskbarHost.Stop();
+            taskbarHost.Start();
         }
 
         return IntPtr.Zero;

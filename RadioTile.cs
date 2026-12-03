@@ -2,12 +2,10 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using Microsoft.Win32;
 
 namespace AirBar;
 
@@ -26,18 +24,14 @@ internal sealed record PlayerStatus(
     string NewReleaseLabel);
 
 /// <summary>
-/// AirBar's mini player, embedded in the Windows taskbar (a child window of Shell_TrayWnd).
+/// The radio in AirBar's taskbar strip.
 /// Row 1: live equalizer + station name (scrolls on hover when too long).
-/// Row 2: a capsule with previous / play-pause / next, and an R | K switch between Radio Record and Kiss FM.
+/// Row 2: a capsule with previous / play-pause / next, and an R | K switch between Radio Record and Kiss FM
+/// (left out in the compact layout).
 /// Bottom: a thin volume line in the station's colour.
 /// </summary>
-internal sealed class TaskbarWidget : IDisposable
+internal sealed class RadioTile : ITaskbarTile
 {
-    private const double WidgetWidthDips = 118;
-    private const double MinimumWidgetWidthDips = 112;
-    private const double CompactWidgetWidthDips = 76;
-    private const double SlotGapDips = 6;
-    private const double StartSideGapDips = 2;
     private const double StationRowHeight = 13;
     private const double ControlRowHeight = 17;
     private const double CardCornerRadius = 8;
@@ -65,7 +59,6 @@ internal sealed class TaskbarWidget : IDisposable
     private readonly Border kissSourceButton;
     private readonly Border volumeTrack;
     private readonly Border volumeFill;
-    private readonly DispatcherTimer placementTimer;
     private readonly DispatcherTimer equalizerTimer;
     private readonly DispatcherTimer volumeFlashTimer;
     private readonly DispatcherTimer newReleaseFlashTimer;
@@ -73,20 +66,16 @@ internal sealed class TaskbarWidget : IDisposable
     private readonly Random equalizerRandom = new();
     private string lastFlashedReleaseLabel = string.Empty;
 
-    private HwndSource? childSource;
-    private IntPtr attachedTaskbarHandle;
-    private NativeMethods.ScreenRect lastPlacement;
     private PlayerStatus? lastStatus;
     private Color accentColor = Color.FromRgb(0xE6, 0xE6, 0xE6);
-    private bool isLightTheme;
-    private bool isThemeApplied;
+    private TaskbarPalette palette = new(IsLight: false);
 
     public event Action? ToggleRequested;
     public event Action<string>? CommandRequested;
     public event Action<int>? VolumeStepRequested;
     public event Action? MenuRequested;
 
-    public TaskbarWidget()
+    public RadioTile()
     {
         // Row 1 — equalizer + station name
         equalizerBars = new Rectangle[3];
@@ -230,8 +219,6 @@ internal sealed class TaskbarWidget : IDisposable
             }
         };
 
-        placementTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        placementTimer.Tick += (_, _) => Attach();
         equalizerTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
         equalizerTimer.Tick += (_, _) => AnimateEqualizer();
         volumeFlashTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1300) };
@@ -248,44 +235,34 @@ internal sealed class TaskbarWidget : IDisposable
             RenderStatus();
         };
 
-        ApplyTheme();
+        ApplyPalette(palette);
+    }
+
+    public FrameworkElement View => rootGrid;
+
+    public double FullWidthDips => 118;
+
+    public double MinimumWidthDips => 112;
+
+    public double CompactWidthDips => 76;
+
+    public void SetCompact(bool isCompact) =>
+        sourceSwitch.Visibility = isCompact ? Visibility.Collapsed : Visibility.Visible;
+
+    public void ApplyPalette(TaskbarPalette taskbarPalette)
+    {
+        palette = taskbarPalette;
+        playGlyph.Fill = new SolidColorBrush(palette.Primary);
+        previousGlyph.Fill = new SolidColorBrush(palette.Secondary);
+        nextGlyph.Fill = new SolidColorBrush(palette.Secondary);
+        capsule.Background = palette.Tint(0x16);
+        sourceSwitch.Background = palette.Tint(0x0F);
+        volumeTrack.Background = palette.Tint(0x1F);
+        ApplyCardBrush(rootGrid.IsMouseOver);
         RenderStatus();
     }
 
-    public bool IsAttached => childSource is not null && !childSource.IsDisposed;
-
-    public void Start()
-    {
-        Attach();
-        placementTimer.Start();
-    }
-
-    public void Stop()
-    {
-        placementTimer.Stop();
-        equalizerTimer.Stop();
-        DestroyChild();
-    }
-
-    /// <summary>Screen rectangle of the mini player in physical pixels, used to anchor the full player above it.</summary>
-    public NativeMethods.ScreenRect? GetScreenBounds()
-    {
-        if (!IsAttached)
-        {
-            return null;
-        }
-
-        NativeMethods.GetWindowRect(childSource!.Handle, out NativeMethods.ScreenRect childBounds);
-        return childBounds;
-    }
-
-    /// <summary>Scale factor (DPI / 96) of the monitor whose taskbar hosts the mini player.</summary>
-    public double GetDpiScale()
-    {
-        IntPtr scaleSourceHandle = IsAttached ? childSource!.Handle : attachedTaskbarHandle;
-        uint monitorDpi = scaleSourceHandle != IntPtr.Zero ? NativeMethods.GetDpiForWindow(scaleSourceHandle) : 0;
-        return monitorDpi > 0 ? monitorDpi / 96.0 : 1.0;
-    }
+    public void HandleHostStopped() => equalizerTimer.Stop();
 
     public void UpdateStatus(PlayerStatus playerStatus)
     {
@@ -358,7 +335,7 @@ internal sealed class TaskbarWidget : IDisposable
             }
         }
 
-        stationText.Foreground = new SolidColorBrush(isVolumeFlashing ? accentColor : isNewReleaseFlashing ? NewReleaseColor : PrimaryColor());
+        stationText.Foreground = new SolidColorBrush(isVolumeFlashing ? accentColor : isNewReleaseFlashing ? NewReleaseColor : palette.Primary);
         int newReleaseCount = playerStatus?.NewReleaseCount ?? 0;
         newReleaseDot.Visibility = newReleaseCount > 0 && !isNewReleaseFlashing ? Visibility.Visible : Visibility.Collapsed;
 
@@ -401,7 +378,7 @@ internal sealed class TaskbarWidget : IDisposable
             sourceButton.Background = isActive
                 ? new SolidColorBrush(Color.FromArgb(0x60, accentColor.R, accentColor.G, accentColor.B))
                 : Brushes.Transparent;
-            ((TextBlock)sourceButton.Child).Foreground = new SolidColorBrush(isActive ? PrimaryColor() : SecondaryColor());
+            ((TextBlock)sourceButton.Child).Foreground = new SolidColorBrush(isActive ? palette.Primary : palette.Secondary);
         }
     }
 
@@ -454,135 +431,9 @@ internal sealed class TaskbarWidget : IDisposable
         stationText.BeginAnimation(Canvas.LeftProperty, marqueeAnimation);
     }
 
-    private void Attach()
-    {
-        IntPtr taskbarHandle = NativeMethods.FindTaskbar(IsAttached ? childSource!.Handle : IntPtr.Zero, attachedTaskbarHandle);
-        if (taskbarHandle == IntPtr.Zero)
-        {
-            DestroyChild();
-            return;
-        }
-
-        if (attachedTaskbarHandle != taskbarHandle || !IsAttached)
-        {
-            DestroyChild();
-        }
-
-        NativeMethods.GetWindowRect(taskbarHandle, out NativeMethods.ScreenRect taskbarBounds);
-        if (taskbarBounds.Width <= taskbarBounds.Height)
-        {
-            DestroyChild();
-            return;
-        }
-
-        double dpiScale = NativeMethods.GetDpiForWindow(taskbarHandle) / 96.0;
-        int gapPixels = (int)Math.Round(SlotGapDips * dpiScale);
-        int heightPixels = taskbarBounds.Height;
-
-        // Preferred spot: the free slot on the left, right after other embedded widgets (e.g. the usage monitor).
-        (int slotLeft, int slotRight) = NativeMethods.FindLeftSlot(taskbarHandle, IsAttached ? childSource!.Handle : IntPtr.Zero);
-        // The Start button has its own inner padding, so the gap on that side can be small.
-        int startSideGapPixels = (int)Math.Round(StartSideGapDips * dpiScale);
-        double slotWidthDips = (slotRight - slotLeft - gapPixels - startSideGapPixels) / dpiScale;
-        // The centred task list grows towards the left as apps open, so the slot changes all the time:
-        // full layout when it fits, compact layout (no R | K switch) when it is tight, the tray side only as a last resort.
-        double widthDips = WidgetWidthDips;
-        bool isCompact = false;
-        int leftInTaskbar;
-        if (slotWidthDips >= MinimumWidgetWidthDips)
-        {
-            widthDips = Math.Min(WidgetWidthDips, Math.Floor(slotWidthDips));
-            leftInTaskbar = slotLeft + gapPixels - taskbarBounds.Left;
-        }
-        else if (slotWidthDips >= CompactWidgetWidthDips)
-        {
-            widthDips = CompactWidgetWidthDips;
-            isCompact = true;
-            leftInTaskbar = slotLeft + gapPixels - taskbarBounds.Left;
-        }
-        else
-        {
-            // No room on the left: fall back to just left of the notification area.
-            int trayLeft = NativeMethods.FindTrayLeft(taskbarHandle) ?? taskbarBounds.Right - (int)Math.Round(320 * dpiScale);
-            leftInTaskbar = trayLeft - taskbarBounds.Left - (int)Math.Round(widthDips * dpiScale) - gapPixels;
-        }
-
-        int widthPixels = (int)Math.Round(widthDips * dpiScale);
-        var desiredPlacement = new NativeMethods.ScreenRect
-        {
-            Left = leftInTaskbar,
-            Top = 0,
-            Right = leftInTaskbar + widthPixels,
-            Bottom = heightPixels,
-        };
-
-        if (!IsAttached)
-        {
-            var childParameters = new HwndSourceParameters("AirBarTaskbar", widthPixels, heightPixels)
-            {
-                ParentWindow = taskbarHandle,
-                WindowStyle = NativeMethods.WsChild | NativeMethods.WsVisible | NativeMethods.WsClipSiblings,
-                PositionX = desiredPlacement.Left,
-                PositionY = 0,
-                UsesPerPixelTransparency = true,
-            };
-            childSource = new HwndSource(childParameters) { RootVisual = rootGrid };
-            attachedTaskbarHandle = taskbarHandle;
-            lastPlacement = default;
-        }
-
-        sourceSwitch.Visibility = isCompact ? Visibility.Collapsed : Visibility.Visible;
-        rootGrid.Width = widthDips;
-        rootGrid.Height = heightPixels / dpiScale - rootGrid.Margin.Top - rootGrid.Margin.Bottom;
-        bool hasThemeChanged = ApplyTheme();
-        if (!desiredPlacement.Equals(lastPlacement) || hasThemeChanged)
-        {
-            NativeMethods.PlaceChildOnTop(childSource!.Handle, desiredPlacement);
-            lastPlacement = desiredPlacement;
-        }
-    }
-
-    private void DestroyChild()
-    {
-        if (childSource is not null)
-        {
-            childSource.RootVisual = null;
-            childSource.Dispose();
-            childSource = null;
-        }
-
-        attachedTaskbarHandle = IntPtr.Zero;
-    }
-
-    private bool ApplyTheme()
-    {
-        bool shouldUseLightTheme = ReadTaskbarUsesLightTheme();
-        bool hasChanged = shouldUseLightTheme != isLightTheme || !isThemeApplied;
-        isLightTheme = shouldUseLightTheme;
-        isThemeApplied = true;
-        if (!hasChanged)
-        {
-            return false;
-        }
-
-        playGlyph.Fill = new SolidColorBrush(PrimaryColor());
-        previousGlyph.Fill = new SolidColorBrush(SecondaryColor());
-        nextGlyph.Fill = new SolidColorBrush(SecondaryColor());
-        capsule.Background = TintBrush(0x16);
-        sourceSwitch.Background = TintBrush(0x0F);
-        volumeTrack.Background = TintBrush(0x1F);
-        ApplyCardBrush(rootGrid.IsMouseOver);
-        RenderStatus();
-        return true;
-    }
-
     private void ApplyCardBrush(bool isHovered) =>
         // Alpha 1 when idle: fully transparent pixels of a layered window let clicks fall through.
-        card.Background = isHovered ? TintBrush(0x0D) : new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
-
-    private Color PrimaryColor() => isLightTheme ? Color.FromRgb(0x1F, 0x1F, 0x1F) : Color.FromRgb(0xEC, 0xEC, 0xEC);
-
-    private Color SecondaryColor() => isLightTheme ? Color.FromRgb(0x5E, 0x5E, 0x5E) : Color.FromRgb(0xA4, 0xA4, 0xA8);
+        card.Background = isHovered ? palette.Tint(0x0D) : new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
 
     /// <summary>The station colour, nudged so it stays legible against the taskbar.</summary>
     private Color ReadableAccent(string? accentHex)
@@ -590,11 +441,11 @@ internal sealed class TaskbarWidget : IDisposable
         Color stationColor;
         try
         {
-            stationColor = string.IsNullOrEmpty(accentHex) ? PrimaryColor() : (Color)ColorConverter.ConvertFromString(accentHex);
+            stationColor = string.IsNullOrEmpty(accentHex) ? palette.Primary : (Color)ColorConverter.ConvertFromString(accentHex);
         }
         catch (Exception colorException) when (colorException is FormatException or NotSupportedException)
         {
-            return PrimaryColor();
+            return palette.Primary;
         }
 
         // Adjust lightness in HSL and keep (or lift) saturation, so the colour stays vivid.
@@ -602,7 +453,7 @@ internal sealed class TaskbarWidget : IDisposable
         (double hue, double saturation, double lightness) = ToHsl(stationColor);
         bool isChromatic = saturation > 0.15;
         double vividSaturation = isChromatic ? Math.Max(saturation, 0.62) : saturation;
-        double readableLightness = isLightTheme ? Math.Clamp(lightness, 0.30, 0.45) : Math.Clamp(lightness, 0.64, 0.76);
+        double readableLightness = palette.IsLight ? Math.Clamp(lightness, 0.30, 0.45) : Math.Clamp(lightness, 0.64, 0.76);
         return FromHsl(hue, vividSaturation, readableLightness);
     }
 
@@ -663,13 +514,13 @@ internal sealed class TaskbarWidget : IDisposable
         bool isPlayButton = command == "toggle";
         capsuleButton.MouseEnter += (_, _) =>
         {
-            capsuleButton.Background = TintBrush(0x22);
-            glyph.Fill = new SolidColorBrush(PrimaryColor());
+            capsuleButton.Background = palette.Tint(0x22);
+            glyph.Fill = new SolidColorBrush(palette.Primary);
         };
         capsuleButton.MouseLeave += (_, _) =>
         {
             capsuleButton.Background = Brushes.Transparent;
-            glyph.Fill = new SolidColorBrush(isPlayButton ? PrimaryColor() : SecondaryColor());
+            glyph.Fill = new SolidColorBrush(isPlayButton ? palette.Primary : palette.Secondary);
         };
         WireClick(capsuleButton, command);
         return capsuleButton;
@@ -709,9 +560,6 @@ internal sealed class TaskbarWidget : IDisposable
         };
     }
 
-    private Brush TintBrush(byte alpha) =>
-        new SolidColorBrush(isLightTheme ? Color.FromArgb(alpha, 0, 0, 0) : Color.FromArgb(alpha, 255, 255, 255));
-
     private static Path CreateGlyph(Geometry glyphGeometry) => new()
     {
         Data = glyphGeometry,
@@ -721,16 +569,4 @@ internal sealed class TaskbarWidget : IDisposable
         HorizontalAlignment = HorizontalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center,
     };
-
-    private static bool ReadTaskbarUsesLightTheme()
-    {
-        using RegistryKey? personalizeKey = Registry.CurrentUser.OpenSubKey(
-            @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-        return personalizeKey?.GetValue("SystemUsesLightTheme") is int usesLightTheme && usesLightTheme == 1;
-    }
-
-    public void Dispose()
-    {
-        Stop();
-    }
 }

@@ -1,0 +1,296 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace AirBar;
+
+/// <summary>
+/// AirBar's strip inside the Windows taskbar: one child window of the taskbar (Shell_TrayWnd, or the secondary
+/// taskbar that hosts other widgets) holding the tiles side by side. It finds the free slot between other embedded
+/// widgets and the Start button, re-measures it every two seconds as the centred task list grows and shrinks,
+/// follows the light or dark taskbar theme, and re-attaches itself if Explorer restarts.
+/// </summary>
+internal sealed class TaskbarHost : IDisposable
+{
+    private const double SlotGapDips = 6;
+    private const double StartSideGapDips = 2;
+    private const double TileGapDips = 4;
+    private const double TrayFallbackOffsetDips = 320;
+
+    private readonly IReadOnlyList<ITaskbarTile> tiles;
+    private readonly Border[] tileSlots;
+    private readonly StackPanel tileRow;
+    private readonly DispatcherTimer placementTimer;
+
+    private HwndSource? childSource;
+    private IntPtr attachedTaskbarHandle;
+    private NativeMethods.ScreenRect lastPlacement;
+    private TaskbarPalette? currentPalette;
+
+    public TaskbarHost(IReadOnlyList<ITaskbarTile> tiles)
+    {
+        this.tiles = tiles;
+        tileSlots = tiles
+            .Select((tile, tileIndex) => new Border
+            {
+                Child = tile.View,
+                Margin = new Thickness(tileIndex == 0 ? 0 : TileGapDips, 0, 0, 0),
+            })
+            .ToArray();
+        tileRow = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (Border tileSlot in tileSlots)
+        {
+            tileRow.Children.Add(tileSlot);
+        }
+
+        placementTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        placementTimer.Tick += (_, _) => Attach();
+        ApplyTheme();
+    }
+
+    public bool IsAttached => childSource is not null && !childSource.IsDisposed;
+
+    public void Start()
+    {
+        Attach();
+        placementTimer.Start();
+    }
+
+    public void Stop()
+    {
+        placementTimer.Stop();
+        foreach (ITaskbarTile tile in tiles)
+        {
+            tile.HandleHostStopped();
+        }
+
+        DestroyChild();
+    }
+
+    /// <summary>Screen rectangle of one tile in physical pixels, used to anchor that tile's popup above it.</summary>
+    public NativeMethods.ScreenRect? GetTileScreenBounds(ITaskbarTile tile)
+    {
+        int tileIndex = IndexOf(tile);
+        if (!IsAttached || tileIndex < 0)
+        {
+            return null;
+        }
+
+        NativeMethods.GetWindowRect(childSource!.Handle, out NativeMethods.ScreenRect stripBounds);
+        Border tileSlot = tileSlots[tileIndex];
+        double dpiScale = GetDpiScale();
+        double tileLeftDips = tileSlot.TranslatePoint(new Point(0, 0), tileRow).X;
+        double tileWidthDips = double.IsNaN(tileSlot.Width) ? tileSlot.ActualWidth : tileSlot.Width;
+        int tileLeftPixels = stripBounds.Left + (int)Math.Round(tileLeftDips * dpiScale);
+        return new NativeMethods.ScreenRect
+        {
+            Left = tileLeftPixels,
+            Top = stripBounds.Top,
+            Right = tileLeftPixels + (int)Math.Round(tileWidthDips * dpiScale),
+            Bottom = stripBounds.Bottom,
+        };
+    }
+
+    /// <summary>Scale factor (DPI / 96) of the monitor whose taskbar hosts the strip.</summary>
+    public double GetDpiScale()
+    {
+        IntPtr scaleSourceHandle = IsAttached ? childSource!.Handle : attachedTaskbarHandle;
+        uint monitorDpi = scaleSourceHandle != IntPtr.Zero ? NativeMethods.GetDpiForWindow(scaleSourceHandle) : 0;
+        return monitorDpi > 0 ? monitorDpi / 96.0 : 1.0;
+    }
+
+    private int IndexOf(ITaskbarTile tile)
+    {
+        for (int tileIndex = 0; tileIndex < tiles.Count; tileIndex++)
+        {
+            if (ReferenceEquals(tiles[tileIndex], tile))
+            {
+                return tileIndex;
+            }
+        }
+
+        return -1;
+    }
+
+    private void Attach()
+    {
+        IntPtr taskbarHandle = NativeMethods.FindTaskbar(IsAttached ? childSource!.Handle : IntPtr.Zero, attachedTaskbarHandle);
+        if (taskbarHandle == IntPtr.Zero)
+        {
+            DestroyChild();
+            return;
+        }
+
+        if (attachedTaskbarHandle != taskbarHandle || !IsAttached)
+        {
+            DestroyChild();
+        }
+
+        NativeMethods.GetWindowRect(taskbarHandle, out NativeMethods.ScreenRect taskbarBounds);
+        if (taskbarBounds.Width <= taskbarBounds.Height)
+        {
+            DestroyChild();
+            return;
+        }
+
+        double dpiScale = NativeMethods.GetDpiForWindow(taskbarHandle) / 96.0;
+        int gapPixels = (int)Math.Round(SlotGapDips * dpiScale);
+        int heightPixels = taskbarBounds.Height;
+
+        // Preferred spot: the free slot on the left, right after other embedded widgets (e.g. the usage monitor).
+        (int slotLeft, int slotRight) = NativeMethods.FindLeftSlot(taskbarHandle, IsAttached ? childSource!.Handle : IntPtr.Zero);
+        // The Start button has its own inner padding, so the gap on that side can be small.
+        int startSideGapPixels = (int)Math.Round(StartSideGapDips * dpiScale);
+        double slotWidthDips = (slotRight - slotLeft - gapPixels - startSideGapPixels) / dpiScale;
+
+        // The centred task list grows towards the left as apps open, so the slot changes all the time:
+        // full layouts when they fit, compact ones when it is tight, the tray side only as a last resort.
+        TileLayout? leftSlotLayout = PlanTileLayout(slotWidthDips);
+        TileLayout tileLayout = leftSlotLayout ?? FullTileLayout();
+        int stripWidthPixels = (int)Math.Round(tileLayout.TotalWidthDips * dpiScale);
+        int leftInTaskbar;
+        if (leftSlotLayout is not null)
+        {
+            leftInTaskbar = slotLeft + gapPixels - taskbarBounds.Left;
+        }
+        else
+        {
+            // No room on the left: fall back to just left of the notification area.
+            int trayLeft = NativeMethods.FindTrayLeft(taskbarHandle) ?? taskbarBounds.Right - (int)Math.Round(TrayFallbackOffsetDips * dpiScale);
+            leftInTaskbar = trayLeft - taskbarBounds.Left - stripWidthPixels - gapPixels;
+        }
+
+        var desiredPlacement = new NativeMethods.ScreenRect
+        {
+            Left = leftInTaskbar,
+            Top = 0,
+            Right = leftInTaskbar + stripWidthPixels,
+            Bottom = heightPixels,
+        };
+
+        if (!IsAttached)
+        {
+            var childParameters = new HwndSourceParameters("AirBarTaskbar", stripWidthPixels, heightPixels)
+            {
+                ParentWindow = taskbarHandle,
+                WindowStyle = NativeMethods.WsChild | NativeMethods.WsVisible | NativeMethods.WsClipSiblings,
+                PositionX = desiredPlacement.Left,
+                PositionY = 0,
+                UsesPerPixelTransparency = true,
+            };
+            childSource = new HwndSource(childParameters) { RootVisual = tileRow };
+            attachedTaskbarHandle = taskbarHandle;
+            lastPlacement = default;
+        }
+
+        for (int tileIndex = 0; tileIndex < tiles.Count; tileIndex++)
+        {
+            tiles[tileIndex].SetCompact(tileLayout.CompactFlags[tileIndex]);
+            tileSlots[tileIndex].Width = tileLayout.WidthsDips[tileIndex];
+        }
+
+        tileRow.Height = heightPixels / dpiScale;
+        bool hasThemeChanged = ApplyTheme();
+        if (!desiredPlacement.Equals(lastPlacement) || hasThemeChanged)
+        {
+            NativeMethods.PlaceChildOnTop(childSource!.Handle, desiredPlacement);
+            lastPlacement = desiredPlacement;
+        }
+    }
+
+    /// <summary>
+    /// Widths for the given room: every tile full if they fit (shrinking towards their minimum first),
+    /// otherwise the rightmost tiles go compact one by one; null when even all-compact does not fit.
+    /// </summary>
+    private TileLayout? PlanTileLayout(double availableWidthDips)
+    {
+        double gapsWidthDips = TileGapDips * Math.Max(0, tiles.Count - 1);
+        for (int compactTileCount = 0; compactTileCount <= tiles.Count; compactTileCount++)
+        {
+            bool[] compactFlags = tiles.Select((_, tileIndex) => tileIndex >= tiles.Count - compactTileCount).ToArray();
+            double minimumTotalDips = gapsWidthDips + tiles
+                .Select((tile, tileIndex) => compactFlags[tileIndex] ? tile.CompactWidthDips : tile.MinimumWidthDips)
+                .Sum();
+            if (availableWidthDips < minimumTotalDips)
+            {
+                continue;
+            }
+
+            // Hand the spare room back to full tiles, left to right, up to their full width.
+            double spareWidthDips = availableWidthDips - minimumTotalDips;
+            double[] widthsDips = new double[tiles.Count];
+            for (int tileIndex = 0; tileIndex < tiles.Count; tileIndex++)
+            {
+                ITaskbarTile tile = tiles[tileIndex];
+                if (compactFlags[tileIndex])
+                {
+                    widthsDips[tileIndex] = tile.CompactWidthDips;
+                    continue;
+                }
+
+                double grownWidthDips = Math.Min(tile.FullWidthDips - tile.MinimumWidthDips, spareWidthDips);
+                spareWidthDips -= grownWidthDips;
+                widthsDips[tileIndex] = Math.Floor(tile.MinimumWidthDips + grownWidthDips);
+            }
+
+            return new TileLayout(widthsDips, compactFlags, widthsDips.Sum() + gapsWidthDips);
+        }
+
+        return null;
+    }
+
+    private TileLayout FullTileLayout()
+    {
+        double[] widthsDips = tiles.Select(tile => tile.FullWidthDips).ToArray();
+        double gapsWidthDips = TileGapDips * Math.Max(0, tiles.Count - 1);
+        return new TileLayout(widthsDips, new bool[tiles.Count], widthsDips.Sum() + gapsWidthDips);
+    }
+
+    private void DestroyChild()
+    {
+        if (childSource is not null)
+        {
+            childSource.RootVisual = null;
+            childSource.Dispose();
+            childSource = null;
+        }
+
+        attachedTaskbarHandle = IntPtr.Zero;
+    }
+
+    private bool ApplyTheme()
+    {
+        var taskbarPalette = new TaskbarPalette(ReadTaskbarUsesLightTheme());
+        if (taskbarPalette == currentPalette)
+        {
+            return false;
+        }
+
+        currentPalette = taskbarPalette;
+        foreach (ITaskbarTile tile in tiles)
+        {
+            tile.ApplyPalette(taskbarPalette);
+        }
+
+        return true;
+    }
+
+    private static bool ReadTaskbarUsesLightTheme()
+    {
+        using RegistryKey? personalizeKey = Registry.CurrentUser.OpenSubKey(
+            @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        return personalizeKey?.GetValue("SystemUsesLightTheme") is int usesLightTheme && usesLightTheme == 1;
+    }
+
+    public void Dispose()
+    {
+        Stop();
+    }
+
+    private sealed record TileLayout(double[] WidthsDips, bool[] CompactFlags, double TotalWidthDips);
+}
