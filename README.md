@@ -62,7 +62,7 @@ To have it start automatically, right-click the widget and choose **Start with W
 | Scroll | Volume (the station name briefly shows the level) |
 | Middle-click | Mute |
 | Click the station name | Open the full player with all stations |
-| Right-click | Menu: *Radio Record* / *Kiss FM*, *Exchange rates* (show in taskbar, currency, banks only), *In taskbar*, *Always on top*, *Start with Windows*, *Exit* |
+| Right-click | Menu: one submenu per widget (*Radio*, *Exchange rates*, *Claude usage*), then *In taskbar*, *Show on*, *Start with Windows* and *Exit* |
 | Rates tile: scroll / click | Switch currency / open the details |
 | Hover | Long station names scroll; the tooltip shows the current track |
 

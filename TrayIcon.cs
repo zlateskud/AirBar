@@ -50,16 +50,26 @@ internal sealed class TrayIcon : IDisposable
         };
         var exitMenuEntry = new ToolStripMenuItem("Exit", null, (_, _) => widgetWindow.ExitApplication());
 
+        // One line per widget on top, then AirBar's own settings, then Exit.
+        var radioMenuEntry = new ToolStripMenuItem("Radio");
+        var radioDropDown = (ToolStripDropDownMenu)radioMenuEntry.DropDown;
+        radioDropDown.ShowImageMargin = false;
+        radioDropDown.ShowCheckMargin = true;
+        radioMenuEntry.DropDownItems.AddRange([
+            toggleVisibilityMenuEntry,
+            playPauseMenuEntry,
+            new ToolStripSeparator(),
+            new ToolStripMenuItem("Radio Record", null, (_, _) => widgetWindow.SendPlayerCommand("source:record")),
+            new ToolStripMenuItem("Kiss FM", null, (_, _) => widgetWindow.SendPlayerCommand("source:kiss")),
+        ]);
+        radioMenuEntry.DropDownOpening += (_, _) =>
+            toggleVisibilityMenuEntry.Text = widgetWindow.IsPlayerShown ? "Hide player" : "Show player";
         ToolStripMenuItem ratesMenuEntry = CreateRatesMenu(ratesService, setRatesTileShown);
         ToolStripMenuItem claudeUsageMenuEntry = CreateClaudeUsageMenu(claudeUsageService, setClaudeUsageTileShown);
         ToolStripMenuItem displayMenuEntry = CreateDisplayMenu(taskbarHost);
         trayContextMenu = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true };
         trayContextMenu.Items.AddRange([
-            toggleVisibilityMenuEntry,
-            playPauseMenuEntry,
-            new ToolStripMenuItem("Radio Record", null, (_, _) => widgetWindow.SendPlayerCommand("source:record")),
-            new ToolStripMenuItem("Kiss FM", null, (_, _) => widgetWindow.SendPlayerCommand("source:kiss")),
-            new ToolStripSeparator(),
+            radioMenuEntry,
             ratesMenuEntry,
             claudeUsageMenuEntry,
             new ToolStripSeparator(),
@@ -72,8 +82,9 @@ internal sealed class TrayIcon : IDisposable
         ]);
         trayContextMenu.Opening += (_, _) =>
         {
-            toggleVisibilityMenuEntry.Text = widgetWindow.IsPlayerShown ? "Hide player" : "Show player";
-            topmostMenuEntry.Enabled = !widgetWindow.IsTaskbarMode;
+            // "Always on top" only means something for the floating player, so it shows only then.
+            topmostMenuEntry.Visible = !widgetWindow.IsTaskbarMode;
+            displayMenuEntry.Visible = widgetWindow.IsTaskbarMode;
             autostartMenuEntry.Checked = IsAutostartEnabled();
             taskbarModeMenuEntry.Checked = widgetWindow.IsTaskbarMode;
         };
