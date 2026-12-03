@@ -105,13 +105,13 @@ function renderSnapshot(ratesSnapshot) {
   ratesUi.stateNote.classList.toggle('is-visible', Boolean(stateText));
   if (!hasRates) return;
 
-  ratesUi.payLabel.textContent = `You pay for 1 ${currency}`;
+  ratesUi.payLabel.textContent = `lei → ${currency}`;
   ratesUi.payRate.textContent = formatRate(ratesSnapshot.pay.rate, decimals);
   ratesUi.payChange.innerHTML = changeHtml(ratesSnapshot.payChange, decimals);
   ratesUi.payOffice.textContent = ratesSnapshot.pay.officeName;
   ratesUi.payOffice.title = ratesSnapshot.pay.officeName;
   ratesUi.payMore.textContent = othersText(ratesSnapshot.pay);
-  ratesUi.getLabel.textContent = `You get for 1 ${currency}`;
+  ratesUi.getLabel.textContent = `${currency} → lei`;
   ratesUi.getRate.textContent = formatRate(ratesSnapshot.get.rate, decimals);
   ratesUi.getChange.innerHTML = changeHtml(ratesSnapshot.getChange, decimals);
   ratesUi.getOffice.textContent = ratesSnapshot.get.officeName;
@@ -234,8 +234,8 @@ function renderHistory(ratesSnapshot) {
 function renderOffices() {
   const ratesSnapshot = latestSnapshot;
   if (!ratesSnapshot || !ratesSnapshot.pay) return;
-  ratesUi.buyColumnTitle.textContent = `Buy ${ratesSnapshot.currency}`;
-  ratesUi.sellColumnTitle.textContent = `Sell ${ratesSnapshot.currency}`;
+  ratesUi.buyColumnTitle.textContent = `lei → ${ratesSnapshot.currency}`;
+  ratesUi.sellColumnTitle.textContent = `${ratesSnapshot.currency} → lei`;
   const officeRowsHtml = (shownOffers) => shownOffers.map((officeOffer) => `<li class="office-row">
       <span class="office-name" title="${escapeHtml(`${officeOffer.name} · ${officeOffer.isBank ? 'bank' : 'exchange office'}`)}">${escapeHtml(officeOffer.name)}</span>
       <span class="office-rate">${formatRate(officeOffer.rate, ratesSnapshot.decimals)}</span>

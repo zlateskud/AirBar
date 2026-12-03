@@ -65,7 +65,7 @@ body.is-empty .offices { display: none; }
 
 .offer-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .offer-card { display: flex; flex-direction: column; gap: 2px; padding: 11px 13px; min-width: 0; }
-.offer-label { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.offer-label { display: flex; justify-content: space-between; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-soft); }
 .offer-term { font-size: 10.5px; padding: 0 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); color: var(--text-soft); line-height: 17px; }
 .offer-rate { display: flex; align-items: baseline; gap: 8px; }
 .rate-big { font-family: var(--display-font); font-size: 28px; font-weight: 600; letter-spacing: -0.6px; font-variant-numeric: tabular-nums; }
