@@ -242,7 +242,8 @@ internal sealed class RadioTile : ITaskbarTile
 
     public FrameworkElement View => rootGrid;
 
-    public Color AccentColor => accentColor;
+    /// <summary>A fixed violet for the card edge: it names the widget, so it does not follow the station (stations come in every colour).</summary>
+    public Color AccentColor => palette.IsLight ? Color.FromRgb(0x6D, 0x4F, 0xD8) : Color.FromRgb(0xA7, 0x8B, 0xFA);
 
     public double FullWidthDips => 118;
 
@@ -264,6 +265,7 @@ internal sealed class RadioTile : ITaskbarTile
         volumeTrack.Background = palette.Tint(0x1F);
         ApplyCardBrush(rootGrid.IsMouseOver);
         RenderStatus();
+        AccentChanged?.Invoke();
     }
 
     public void HandleHostStopped() => equalizerTimer.Stop();
@@ -311,12 +313,7 @@ internal sealed class RadioTile : ITaskbarTile
     private void RenderStatus()
     {
         PlayerStatus? playerStatus = lastStatus;
-        Color previousAccentColor = accentColor;
         accentColor = ReadableAccent(playerStatus?.AccentHex);
-        if (accentColor != previousAccentColor)
-        {
-            AccentChanged?.Invoke();
-        }
 
         var accentBrush = new SolidColorBrush(accentColor);
         foreach (Rectangle equalizerBar in equalizerBars)

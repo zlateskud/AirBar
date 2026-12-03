@@ -23,7 +23,7 @@ internal interface ITaskbarTile
     /// <summary>Width of the compact layout, used when even the minimum full layout does not fit.</summary>
     double CompactWidthDips { get; }
 
-    /// <summary>The tile's own colour, drawn as a short edge on top of its card; the radio's follows the station.</summary>
+    /// <summary>The tile's own fixed colour, drawn as a short edge on top of its card so each widget is recognisable.</summary>
     Color AccentColor { get; }
 
     /// <summary>Raised when <see cref="AccentColor"/> changes, so the host repaints the edge.</summary>
