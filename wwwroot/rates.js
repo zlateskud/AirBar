@@ -140,7 +140,8 @@ function renderOfficeCard(ratesSnapshot) {
   }
 
   ratesUi.officeCurrency.textContent = ratesSnapshot.currency;
-  ratesUi.officeTitle.innerHTML = `${ratesSnapshot.isMyOfficeShown ? `<svg class="title-star" viewBox="0 0 16 16" aria-hidden="true"><path d="${STAR_PATH}"/></svg>` : ''}${escapeHtml(shownOffice.name)}`;
+  ratesUi.officeTitle.innerHTML = `${ratesSnapshot.isMyOfficeShown ? `<svg class="title-star" viewBox="0 0 16 16" aria-hidden="true"><path d="${STAR_PATH}"/></svg>` : ''}<span class="office-title-name">${escapeHtml(shownOffice.name)}</span>`;
+  ratesUi.officeTitle.title = shownOffice.name;
   ratesUi.officeKindLine.textContent = `${shownOffice.isBank ? 'Bank' : 'Exchange office'} · ${ratesSnapshot.isMyOfficeShown ? 'my office' : 'best today'}`;
   ratesUi.officeBuy.textContent = formatRate(shownOffice.buy, decimals);
   ratesUi.officeSell.textContent = formatRate(shownOffice.sell, decimals);

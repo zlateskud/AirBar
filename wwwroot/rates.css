@@ -161,7 +161,9 @@ body.is-empty .history { display: none; }
 .office-currency { margin-left: auto; font-size: 11.5px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.4px; }
 .office-card-body { display: flex; align-items: flex-end; gap: 12px; }
 .office-identity { flex: 1; min-width: 0; }
-.office-title { display: flex; align-items: center; gap: 6px; font-size: 17px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.office-title { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 17px; font-weight: 650; white-space: nowrap; overflow: hidden; }
+/* A flex row does not ellipsize bare text, so the name gets its own box. */
+.office-title-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .title-star { flex: none; width: 14px; height: 14px; fill: #5fd3b5; }
 .office-kind-line { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
 .office-rates { display: flex; gap: 16px; }

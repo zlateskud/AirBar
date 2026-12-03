@@ -25,15 +25,12 @@ internal sealed class TaskbarHost : IDisposable
     private const double TileGapDips = 6;
     private const double CardCornerRadiusDips = 8;
     private const double CardInsetDips = 4;
-    private const double AccentEdgeHeightDips = 2;
-    private const double AccentEdgeInsetDips = 10;
     private const double TrayFallbackOffsetDips = 320;
 
     private readonly IReadOnlyList<ITaskbarTile> tiles;
     private readonly Border[] tileSlots;
     private readonly Border[] gapSlots;
     private readonly Border[] tileCards;
-    private readonly Border[] accentEdges;
     private readonly bool[] tileShownFlags;
     private readonly StackPanel tileRow;
     private readonly DispatcherTimer placementTimer;
@@ -49,8 +46,8 @@ internal sealed class TaskbarHost : IDisposable
     public TaskbarHost(IReadOnlyList<ITaskbarTile> tiles)
     {
         this.tiles = tiles;
-        // Each tile sits on its own faint card with a short edge on top in the tile's colour, so the strip reads
-        // as separate widgets at a glance: the card's shape tells them apart, the colour says which is which.
+        // Each tile sits on its own card lit from the top in the tile's colour, fading to neutral by mid-height,
+        // so the strip reads as separate widgets at a glance and the numbers stay on the calm lower half.
         tileCards = tiles.Select(_ => new Border
         {
             Margin = new Thickness(0, CardInsetDips, 0, CardInsetDips),
@@ -58,17 +55,9 @@ internal sealed class TaskbarHost : IDisposable
             BorderThickness = new Thickness(1),
             IsHitTestVisible = false,
         }).ToArray();
-        accentEdges = tiles.Select(_ => new Border
-        {
-            Height = AccentEdgeHeightDips,
-            Margin = new Thickness(AccentEdgeInsetDips, CardInsetDips, AccentEdgeInsetDips, 0),
-            VerticalAlignment = VerticalAlignment.Top,
-            CornerRadius = new CornerRadius(0, 0, AccentEdgeHeightDips, AccentEdgeHeightDips),
-            IsHitTestVisible = false,
-        }).ToArray();
         tileSlots = tiles.Select((tile, tileIndex) => new Border
         {
-            Child = new Grid { Children = { tileCards[tileIndex], tile.View, accentEdges[tileIndex] } },
+            Child = new Grid { Children = { tileCards[tileIndex], tile.View } },
         }).ToArray();
         gapSlots = tiles.Select(_ => new Border { Width = TileGapDips, Visibility = Visibility.Collapsed }).ToArray();
         tileShownFlags = tiles.Select(_ => true).ToArray();
@@ -78,7 +67,7 @@ internal sealed class TaskbarHost : IDisposable
             tileRow.Children.Add(gapSlots[tileIndex]);
             tileRow.Children.Add(tileSlots[tileIndex]);
             int accentTileIndex = tileIndex;
-            tiles[tileIndex].AccentChanged += () => PaintAccentEdge(accentTileIndex);
+            tiles[tileIndex].AccentChanged += () => PaintTileCard(accentTileIndex);
         }
 
         placementTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -355,12 +344,6 @@ internal sealed class TaskbarHost : IDisposable
         }
 
         currentPalette = taskbarPalette;
-        foreach (Border tileCard in tileCards)
-        {
-            tileCard.Background = taskbarPalette.Tint(0x0C);
-            tileCard.BorderBrush = taskbarPalette.Tint(0x15);
-        }
-
         foreach (ITaskbarTile tile in tiles)
         {
             tile.ApplyPalette(taskbarPalette);
@@ -368,14 +351,26 @@ internal sealed class TaskbarHost : IDisposable
 
         for (int tileIndex = 0; tileIndex < tiles.Count; tileIndex++)
         {
-            PaintAccentEdge(tileIndex);
+            PaintTileCard(tileIndex);
         }
 
         return true;
     }
 
-    private void PaintAccentEdge(int tileIndex) =>
-        accentEdges[tileIndex].Background = new SolidColorBrush(tiles[tileIndex].AccentColor);
+    /// <summary>The card's glow: the tile's colour at the top edge, fading into the neutral card by mid-height.</summary>
+    private void PaintTileCard(int tileIndex)
+    {
+        bool isLight = currentPalette?.IsLight ?? false;
+        Color accentColor = tiles[tileIndex].AccentColor;
+        Color neutralColor = isLight ? Color.FromArgb(0x0A, 0, 0, 0) : Color.FromArgb(0x09, 255, 255, 255);
+        var glowBrush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+        glowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(isLight ? (byte)0x3A : (byte)0x4D, accentColor.R, accentColor.G, accentColor.B), 0));
+        glowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x14, accentColor.R, accentColor.G, accentColor.B), 0.48));
+        glowBrush.GradientStops.Add(new GradientStop(neutralColor, 1));
+        glowBrush.Freeze();
+        tileCards[tileIndex].Background = glowBrush;
+        tileCards[tileIndex].BorderBrush = new SolidColorBrush(Color.FromArgb(0x33, accentColor.R, accentColor.G, accentColor.B));
+    }
 
     private static string? ReadPreferredDisplayName()
     {

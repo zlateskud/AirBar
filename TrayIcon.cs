@@ -64,14 +64,21 @@ internal sealed class TrayIcon : IDisposable
         ]);
         radioMenuEntry.DropDownOpening += (_, _) =>
             toggleVisibilityMenuEntry.Text = widgetWindow.IsPlayerShown ? "Hide player" : "Show player";
+        // Each widget's line carries its own check: a click shows or hides the widget, hovering opens its settings.
+        radioMenuEntry.Click += (_, _) =>
+        {
+            widgetWindow.ToggleVisibility();
+            radioMenuEntry.Checked = widgetWindow.IsPlayerShown;
+        };
         ToolStripMenuItem ratesMenuEntry = CreateRatesMenu(ratesService, setRatesTileShown);
         ToolStripMenuItem claudeUsageMenuEntry = CreateClaudeUsageMenu(claudeUsageService, setClaudeUsageTileShown);
         ToolStripMenuItem displayMenuEntry = CreateDisplayMenu(taskbarHost);
         trayContextMenu = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true };
         trayContextMenu.Items.AddRange([
+            // In the strip's order, left to right.
+            claudeUsageMenuEntry,
             radioMenuEntry,
             ratesMenuEntry,
-            claudeUsageMenuEntry,
             new ToolStripSeparator(),
             taskbarModeMenuEntry,
             displayMenuEntry,
@@ -87,6 +94,9 @@ internal sealed class TrayIcon : IDisposable
             displayMenuEntry.Visible = widgetWindow.IsTaskbarMode;
             autostartMenuEntry.Checked = IsAutostartEnabled();
             taskbarModeMenuEntry.Checked = widgetWindow.IsTaskbarMode;
+            radioMenuEntry.Checked = widgetWindow.IsPlayerShown;
+            ratesMenuEntry.Checked = ratesService.IsTileShown;
+            claudeUsageMenuEntry.Checked = claudeUsageService.IsTileShown;
         };
         widgetWindow.ContextMenuRequested += ShowMenuAtCursor;
 
@@ -148,14 +158,18 @@ internal sealed class TrayIcon : IDisposable
     private static ToolStripMenuItem CreateClaudeUsageMenu(ClaudeUsageService claudeUsageService, Action<bool> setClaudeUsageTileShown)
     {
         var showTileMenuEntry = new ToolStripMenuItem("Show in taskbar") { Checked = claudeUsageService.IsTileShown };
-        showTileMenuEntry.Click += (_, _) =>
+        var refreshMenuEntry = new ToolStripMenuItem("Refresh now", null, (_, _) => _ = claudeUsageService.RefreshNowAsync());
+        var claudeUsageMenuEntry = new ToolStripMenuItem("Claude usage") { Checked = claudeUsageService.IsTileShown };
+        void ToggleClaudeUsageTile()
         {
             bool isShown = !claudeUsageService.IsTileShown;
             claudeUsageService.SetTileShown(isShown);
             setClaudeUsageTileShown(isShown);
-        };
-        var refreshMenuEntry = new ToolStripMenuItem("Refresh now", null, (_, _) => _ = claudeUsageService.RefreshNowAsync());
-        var claudeUsageMenuEntry = new ToolStripMenuItem("Claude usage");
+            claudeUsageMenuEntry.Checked = isShown;
+        }
+
+        showTileMenuEntry.Click += (_, _) => ToggleClaudeUsageTile();
+        claudeUsageMenuEntry.Click += (_, _) => ToggleClaudeUsageTile();
         var claudeUsageDropDown = (ToolStripDropDownMenu)claudeUsageMenuEntry.DropDown;
         claudeUsageDropDown.ShowImageMargin = false;
         claudeUsageDropDown.ShowCheckMargin = true;
@@ -169,12 +183,17 @@ internal sealed class TrayIcon : IDisposable
     private static ToolStripMenuItem CreateRatesMenu(RatesService ratesService, Action<bool> setRatesTileShown)
     {
         var showTileMenuEntry = new ToolStripMenuItem("Show in taskbar") { Checked = ratesService.IsTileShown };
-        showTileMenuEntry.Click += (_, _) =>
+        var ratesMenuEntry = new ToolStripMenuItem("Exchange rates") { Checked = ratesService.IsTileShown };
+        void ToggleRatesTile()
         {
             bool isShown = !ratesService.IsTileShown;
             ratesService.SetTileShown(isShown);
             setRatesTileShown(isShown);
-        };
+            ratesMenuEntry.Checked = isShown;
+        }
+
+        showTileMenuEntry.Click += (_, _) => ToggleRatesTile();
+        ratesMenuEntry.Click += (_, _) => ToggleRatesTile();
         var currencyMenuEntries = new List<ToolStripMenuItem>();
         foreach (string currency in RatesService.Currencies)
         {
@@ -185,7 +204,6 @@ internal sealed class TrayIcon : IDisposable
         var myOfficeMenuEntry = new ToolStripMenuItem("My office", null, (_, _) => ratesService.SetMyOfficeShown(true));
         var banksOnlyMenuEntry = new ToolStripMenuItem("Banks only");
         banksOnlyMenuEntry.Click += (_, _) => ratesService.SetBanksOnly(!ratesService.IsBanksOnly);
-        var ratesMenuEntry = new ToolStripMenuItem("Exchange rates");
         var ratesDropDown = (ToolStripDropDownMenu)ratesMenuEntry.DropDown;
         ratesDropDown.ShowImageMargin = false;
         ratesDropDown.ShowCheckMargin = true;

@@ -8,13 +8,16 @@ It plays every station of [Radio Record](https://www.radiorecord.ru/) (117+) and
 (Kiss FM, Magic FM, Rock FM, One FM and their themed streams).
 
 <p>
-  <img src="docs/airbar-taskbar.png" alt="AirBar in the taskbar" height="60">
+  <img src="docs/airbar-taskbar.png" alt="AirBar in the taskbar: Claude usage, the radio and the exchange rate" width="420">
 </p>
 
 <table>
   <tr>
-    <td valign="top"><img src="docs/airbar-player.png" alt="Player" width="372"></td>
-    <td valign="top"><img src="docs/airbar-stations.png" alt="Station list" width="300"></td>
+    <td valign="top"><img src="docs/airbar-claude.png" alt="Claude usage popup" width="300"></td>
+    <td valign="top"><img src="docs/airbar-rates.png" alt="Exchange rates popup" width="300"></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/airbar-player.png" alt="Player" width="372"></td>
   </tr>
 </table>
 
@@ -23,14 +26,14 @@ It plays every station of [Radio Record](https://www.radiorecord.ru/) (117+) and
 - **Lives in the taskbar.** A compact widget that docks in the free space on the left of the taskbar, next to other taskbar widgets. As apps open and the centred icons take more room, it switches to a compact layout (without R | K), and moves next to the clock only when even that does not fit.
 - **One-click controls.** Previous, play/pause and next sit in a small capsule right in the taskbar.
 - **R | K switch.** Flip between Radio Record and Kiss FM. Each side remembers the station you last played, and ⏮ ⏭ stay within the side you are on.
-- **Volume from the mouse wheel.** Hover and scroll. A thin line along the bottom shows the level, tinted in the colour of the station that is playing.
+- **Volume from the mouse wheel.** Hover and scroll. A thin violet line along the bottom shows the level.
 - **Full player on click.** It shows cover art, the track that is playing, a volume slider and every station, with search and ★ favourites. When the current station is a favourite, ◀ ▶ cycle only through that side's favourites.
-- **One colour per widget.** Each tile sits on its own card with a short edge in its colour: terracotta for Claude, violet for the radio, teal for rates. The colour carries through the tile and its popup (the radio's equalizer, volume line and player accent are violet), while amber, red and blue keep one meaning everywhere: up or warning, critical, down.
+- **One colour per widget.** Each tile sits on its own card, lit from the top in its colour and fading to neutral by mid-height, so the numbers stay on the calm half: terracotta for Claude, violet for the radio, teal for rates. The colour carries through the tile and its popup (the radio's equalizer, volume line and player accent are violet), while amber, red and blue keep one meaning everywhere: up or warning, critical, down.
 - **New songs.** The player's **New** tab lists the latest songs from Romanian and Moldovan music labels (Global Records, Universal Music Romania, MediaPro Music, Roton) and from artists you follow. You can follow an artist by pasting any YouTube link of theirs. You can sort by newest or most viewed, and a click plays the full song through the player like a station: the bar and the taskbar widget show it, ⏯ ⏮ ⏭ control it, and the YouTube player sits small in the cover tile. When a song ends the next one plays, and after the last one the radio picks up again. Shorts, live clips and mixes are left out. A small dot on the taskbar widget tells you when something new has come out.
 - **Live "now playing" and cover art** from each broadcaster's own API, with ICY stream metadata as a fallback.
 - **Remembers everything:** last station, volume, favourites and window position.
 - **Keyboard shortcuts** in the player: `Space` play/pause, `←` `→` station, `↑` `↓` volume, `M` mute, type to search, `Esc` close.
-- **Tray menu** with *In taskbar* (or a free-floating window), *Start with Windows* and *Exit*. Right-click the taskbar widget opens the same menu.
+- **Tray menu.** One line per widget, in the strip's order, each with a check: click it to show or hide that widget, hover for its settings. Then *In taskbar* (or a free-floating window), *Show on*, *Start with Windows* and *Exit*. Right-click any tile opens the same menu.
 - **Media keys and the Windows media flyout** are hooked up through the Media Session API.
 - **Exchange rate tile.** Today's best office in Moldova from [curs.md](https://www.curs.md/ro/curs_valutar_banci) (banks and exchange offices), with its two rates as on its exchange board: "20.07 · 20.10", cumpărare then vânzare, so the bigger number is always what a euro costs you. Both rates come from the same office and the arrow is that office's own change since yesterday. The best office has the lowest vânzare (then the highest cumpărare); or star your own office and switch between *Best office* and *My office*. A circle shows tomorrow: solid when BNM has already set tomorrow's official rate (published around 16:00), dashed while it is only a lean, a dash for no signal. Scroll over it to switch EUR → USD → RON → GBP. A click opens the details: the office card, banks' typical rate, BNM today and tomorrow, the forecast, a board of the best offices (and yours), a search over all of them, and a 30-day chart.
 - **An honest forecast.** Tested on 90 days of data: once BNM has set tomorrow's rate, banks' typical rate went the same way the next day 75% of the time (79% after larger moves); before that, yesterday's direction carried on only 57% of the time, and the tile says it is only a lean. AirBar also keeps score of its own forecasts and shows the record. It is a hint, not financial advice.
@@ -62,7 +65,7 @@ To have it start automatically, right-click the widget and choose **Start with W
 | Scroll | Volume (the station name briefly shows the level) |
 | Middle-click | Mute |
 | Click the station name | Open the full player with all stations |
-| Right-click | Menu: one submenu per widget (*Radio*, *Exchange rates*, *Claude usage*), then *In taskbar*, *Show on*, *Start with Windows* and *Exit* |
+| Right-click | Menu: ☑ *Claude usage*, ☑ *Radio*, ☑ *Exchange rates* (click to show or hide, hover for settings), then *In taskbar*, *Show on*, *Start with Windows* and *Exit* |
 | Rates tile: scroll / click | Switch currency / open the details |
 | Hover | Long station names scroll; the tooltip shows the current track |
 
