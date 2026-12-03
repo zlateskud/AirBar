@@ -8,7 +8,7 @@ It plays every station of [Radio Record](https://www.radiorecord.ru/) (117+) and
 (Kiss FM, Magic FM, Rock FM, One FM and their themed streams).
 
 <p>
-  <img src="docs/airbar-taskbar.png" alt="AirBar in the taskbar: Claude usage, the radio and the exchange rate" width="450">
+  <img src="docs/airbar-taskbar.png" alt="AirBar in the taskbar: Claude usage, the radio and the exchange rate" width="440">
 </p>
 
 <table>

@@ -59,7 +59,7 @@ internal sealed class RatesTile : ITaskbarTile
     public RatesTile()
     {
         buyText = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        separatorText = new TextBlock { Text = "·", FontSize = 11, Margin = new Thickness(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+        separatorText = new TextBlock { Text = "·", FontSize = 11, Margin = new Thickness(3, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
         sellText = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         buyChangeChip = new ChangeChip();
         sellChangeChip = new ChangeChip();
@@ -125,9 +125,9 @@ internal sealed class RatesTile : ITaskbarTile
 
     public FrameworkElement View => rootGrid;
 
-    public double FullWidthDips => 184;
+    public double FullWidthDips => 166;
 
-    public double MinimumWidthDips => 176;
+    public double MinimumWidthDips => 162;
 
     public double CompactWidthDips => 118;
 
@@ -351,14 +351,14 @@ internal sealed class RatesTile : ITaskbarTile
 
         public ChangeChip()
         {
-            triangle = new Path { Width = 5.5, Height = 5.5, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 1.5, 0), VerticalAlignment = VerticalAlignment.Center };
+            triangle = new Path { Width = 5, Height = 5, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 1, 0), VerticalAlignment = VerticalAlignment.Center };
             amountText = new TextBlock { FontSize = 9.5, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
             chipBorder = new Border
             {
                 CornerRadius = new CornerRadius(6.5),
                 Height = 13,
-                Padding = new Thickness(3.5, 0, 4, 0),
-                Margin = new Thickness(3, 0, 0, 0),
+                Padding = new Thickness(2.5, 0, 3, 0),
+                Margin = new Thickness(2.5, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { triangle, amountText } },
             };
