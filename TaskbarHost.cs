@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -19,11 +20,13 @@ internal sealed class TaskbarHost : IDisposable
 {
     private const double SlotGapDips = 6;
     private const double StartSideGapDips = 2;
-    private const double TileGapDips = 4;
+    private const double TileGapDips = 9;
+    private const double SeparatorHeightDips = 22;
     private const double TrayFallbackOffsetDips = 320;
 
     private readonly IReadOnlyList<ITaskbarTile> tiles;
     private readonly Border[] tileSlots;
+    private readonly Border[] separatorSlots;
     private readonly bool[] tileShownFlags;
     private readonly StackPanel tileRow;
     private readonly DispatcherTimer placementTimer;
@@ -37,11 +40,25 @@ internal sealed class TaskbarHost : IDisposable
     {
         this.tiles = tiles;
         tileSlots = tiles.Select(tile => new Border { Child = tile.View }).ToArray();
-        tileShownFlags = tiles.Select(_ => true).ToArray();
-        tileRow = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (Border tileSlot in tileSlots)
+        // A thin line in the gap before each tile but the first, so neighbouring tiles read as separate widgets.
+        separatorSlots = tiles.Select(_ => new Border
         {
-            tileRow.Children.Add(tileSlot);
+            Width = TileGapDips,
+            Visibility = Visibility.Collapsed,
+            Child = new Rectangle
+            {
+                Width = 1,
+                Height = SeparatorHeightDips,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        }).ToArray();
+        tileShownFlags = tiles.Select(_ => true).ToArray();
+        tileRow = new StackPanel { Orientation = Orientation.Horizontal, UseLayoutRounding = true, SnapsToDevicePixels = true };
+        for (int tileIndex = 0; tileIndex < tiles.Count; tileIndex++)
+        {
+            tileRow.Children.Add(separatorSlots[tileIndex]);
+            tileRow.Children.Add(tileSlots[tileIndex]);
         }
 
         placementTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -208,12 +225,13 @@ internal sealed class TaskbarHost : IDisposable
             tileSlot.Visibility = shownPosition >= 0 ? Visibility.Visible : Visibility.Collapsed;
             if (shownPosition < 0)
             {
+                separatorSlots[tileIndex].Visibility = Visibility.Collapsed;
                 continue;
             }
 
             tiles[tileIndex].SetCompact(tileLayout.CompactFlags[shownPosition]);
             tileSlot.Width = tileLayout.WidthsDips[shownPosition];
-            tileSlot.Margin = new Thickness(shownPosition == 0 ? 0 : TileGapDips, 0, 0, 0);
+            separatorSlots[tileIndex].Visibility = shownPosition > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         tileRow.Height = heightPixels / dpiScale;
@@ -298,6 +316,11 @@ internal sealed class TaskbarHost : IDisposable
         }
 
         currentPalette = taskbarPalette;
+        foreach (Border separatorSlot in separatorSlots)
+        {
+            ((Rectangle)separatorSlot.Child).Fill = taskbarPalette.Tint(0x30);
+        }
+
         foreach (ITaskbarTile tile in tiles)
         {
             tile.ApplyPalette(taskbarPalette);

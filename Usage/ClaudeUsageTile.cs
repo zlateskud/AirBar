@@ -9,12 +9,13 @@ using System.Windows.Media;
 namespace AirBar.Usage;
 
 /// <summary>
-/// Claude usage in AirBar's taskbar strip: one row per limit, a label, a thin bar and the percentage with
+/// Claude usage in AirBar's taskbar strip: one row per limit, a label, a crisp bar and the percentage with
 /// the time to reset (left out in the compact layout):
-///   5h ▬▬▬▭▭ 33% · 2h
-///   7d ▬▬▬▭▭ 33% · 4d
+///   5h    ▬▬▬▭▭ 33% · 2h
+///   7d    ▬▬▬▭▭ 33% · 4d
+///   Fable ▭▭▭▭▭  0% · 4d   (a model's own weekly limit, when Anthropic reports one)
 /// Bars warn in amber from 70% or when the current pace would hit the session limit before it resets,
-/// in red from 90%. Per-model weekly limits (such as Fable) are in the tooltip.
+/// in red from 90%.
 /// </summary>
 internal sealed class ClaudeUsageTile : ITaskbarTile
 {
@@ -27,6 +28,7 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
     private readonly Border card;
     private readonly LimitRow sessionRow;
     private readonly LimitRow weeklyRow;
+    private readonly LimitRow modelRow;
 
     private TaskbarPalette palette = new(IsLight: false);
     private ClaudeUsageSnapshot? lastSnapshot;
@@ -39,6 +41,7 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
     {
         sessionRow = new LimitRow("5h");
         weeklyRow = new LimitRow("7d");
+        modelRow = new LimitRow(string.Empty);
         card = new Border
         {
             CornerRadius = new CornerRadius(CardCornerRadius),
@@ -46,11 +49,19 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
             Child = new StackPanel
             {
                 VerticalAlignment = VerticalAlignment.Center,
-                Children = { sessionRow.Panel, weeklyRow.Panel },
+                Children = { sessionRow.Panel, weeklyRow.Panel, modelRow.Panel },
             },
         };
 
-        rootGrid = new Grid { Margin = new Thickness(0, 4, 0, 4), Children = { card }, Cursor = Cursors.Hand };
+        // Whole-pixel layout keeps the 3-pixel bars crisp at any taskbar position and scaling.
+        rootGrid = new Grid
+        {
+            Margin = new Thickness(0, 4, 0, 4),
+            Children = { card },
+            Cursor = Cursors.Hand,
+            UseLayoutRounding = true,
+            SnapsToDevicePixels = true,
+        };
         rootGrid.MouseEnter += (_, _) => ApplyCardBrush(isHovered: true);
         rootGrid.MouseLeave += (_, _) => ApplyCardBrush(isHovered: false);
         rootGrid.MouseLeftButtonUp += (_, _) => RefreshRequested?.Invoke();
@@ -60,9 +71,9 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
 
     public FrameworkElement View => rootGrid;
 
-    public double FullWidthDips => 116;
+    public double FullWidthDips => 126;
 
-    public double MinimumWidthDips => 108;
+    public double MinimumWidthDips => 118;
 
     public double CompactWidthDips => 78;
 
@@ -77,6 +88,7 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
         palette = taskbarPalette;
         sessionRow.ApplyPalette(palette);
         weeklyRow.ApplyPalette(palette);
+        modelRow.ApplyPalette(palette);
         ApplyCardBrush(rootGrid.IsMouseOver);
         Render();
     }
@@ -98,8 +110,23 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
         DateTimeOffset now = DateTimeOffset.Now;
         bool isSessionHeadingForLimit = usageSnapshot?.SessionLimitProjectedAt is not null;
         bool isStale = usageSnapshot?.IsStale ?? false;
-        sessionRow.Show(usageReading?.Session, now, isCompact, isStale, LimitColor(usageReading?.Session, isSessionHeadingForLimit));
-        weeklyRow.Show(usageReading?.Weekly, now, isCompact, isStale, LimitColor(usageReading?.Weekly, isHeadingForLimit: false));
+        // A third row for a model's own weekly limit (Fable today); three rows sit closer together than two.
+        UsageLimit? modelLimit = usageReading is { ModelWeeklyLimits.Count: > 0 } ? usageReading.ModelWeeklyLimits[0] : null;
+        bool hasModelRow = modelLimit is not null;
+        double rowHeight = hasModelRow ? 12 : 15;
+        sessionRow.Show(usageReading?.Session, now, isCompact, isStale, LimitColor(usageReading?.Session, isSessionHeadingForLimit), rowHeight);
+        weeklyRow.Show(usageReading?.Weekly, now, isCompact, isStale, LimitColor(usageReading?.Weekly, isHeadingForLimit: false), rowHeight);
+        modelRow.Panel.Visibility = hasModelRow ? Visibility.Visible : Visibility.Collapsed;
+        if (modelLimit is not null)
+        {
+            modelRow.SetLabel(modelLimit.Label);
+            modelRow.Show(modelLimit, now, isCompact, isStale, LimitColor(modelLimit, isHeadingForLimit: false), rowHeight);
+        }
+
+        double labelWidth = hasModelRow ? Math.Min(30, 6 + 5.2 * modelLimit!.Label.Length) : 13;
+        sessionRow.SetLabelWidth(labelWidth);
+        weeklyRow.SetLabelWidth(labelWidth);
+        modelRow.SetLabelWidth(labelWidth);
         rootGrid.ToolTip = BuildTooltip(usageSnapshot, now);
     }
 
@@ -214,23 +241,30 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
     /// <summary>One limit: label, bar, and "33% · 2h".</summary>
     private sealed class LimitRow
     {
-        private const double BarHeight = 4;
+        private const double BarHeight = 3;
 
         private readonly TextBlock labelText;
         private readonly Border barTrack;
         private readonly Border barFill;
         private readonly TextBlock valueText;
+        private readonly ColumnDefinition labelColumn;
         private TaskbarPalette rowPalette = new(IsLight: false);
 
         public LimitRow(string label)
         {
-            labelText = new TextBlock { Text = label, FontSize = 9.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-            barFill = new Border { Height = BarHeight, CornerRadius = new CornerRadius(BarHeight / 2), HorizontalAlignment = HorizontalAlignment.Left };
+            labelText = new TextBlock
+            {
+                Text = label,
+                FontSize = 9.5,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            barFill = new Border { Height = BarHeight, HorizontalAlignment = HorizontalAlignment.Left };
             barTrack = new Border
             {
                 Height = BarHeight,
-                CornerRadius = new CornerRadius(BarHeight / 2),
-                Margin = new Thickness(5, 0, 5, 0),
+                Margin = new Thickness(4, 0, 5, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = barFill,
             };
@@ -238,7 +272,8 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
             valueText = new TextBlock { FontSize = 9.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right };
 
             Panel = new Grid { Height = 15 };
-            Panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(13) });
+            labelColumn = new ColumnDefinition { Width = new GridLength(13) };
+            Panel.ColumnDefinitions.Add(labelColumn);
             Panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             Panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             Grid.SetColumn(barTrack, 1);
@@ -257,11 +292,19 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
             rowPalette = taskbarPalette;
             labelText.Foreground = new SolidColorBrush(rowPalette.Secondary);
             valueText.Foreground = new SolidColorBrush(rowPalette.Primary);
-            barTrack.Background = rowPalette.Tint(0x26);
+            barTrack.Background = rowPalette.Tint(0x30);
         }
 
-        public void Show(UsageLimit? usageLimit, DateTimeOffset now, bool isCompact, bool isStale, Color barColor)
+        public void SetLabel(string label) => labelText.Text = label;
+
+        /// <summary>Every row shares one label width, so the bars line up under each other.</summary>
+        public void SetLabelWidth(double labelWidth) => labelColumn.Width = new GridLength(labelWidth);
+
+        public void Show(UsageLimit? usageLimit, DateTimeOffset now, bool isCompact, bool isStale, Color barColor, double rowHeight)
         {
+            Panel.Height = rowHeight;
+            labelText.FontSize = rowHeight < 15 ? 9 : 9.5;
+            valueText.FontSize = labelText.FontSize;
             if (usageLimit is null)
             {
                 FillShare = 0;
@@ -280,6 +323,6 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
             ResizeFill();
         }
 
-        private void ResizeFill() => barFill.Width = Math.Max(0, barTrack.ActualWidth * FillShare);
+        private void ResizeFill() => barFill.Width = Math.Max(0, Math.Round(barTrack.ActualWidth * FillShare));
     }
 }
