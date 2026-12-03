@@ -13,20 +13,19 @@ namespace AirBar;
 
 public sealed class WidgetWindow : Window
 {
-    private const string VirtualHostName = "radio.widget";
+    private const string VirtualHostName = SharedWebViewEnvironment.VirtualHostName;
     private const double WidgetWidth = 372;
     private const double ScreenMargin = 12;
     private const double OffScreen = -32000;
     private const int ReleaseWindowDays = 30;
 
-    private static readonly string AppDataFolder =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AirBar");
+    private static readonly string AppDataFolder = SharedWebViewEnvironment.AppDataFolder;
     private static readonly string PlacementFilePath = Path.Combine(AppDataFolder, "placement.json");
     private static readonly JsonSerializerOptions CamelCaseJson = new(JsonSerializerDefaults.Web);
 
     private readonly WebView2 webView = new();
     private readonly WidgetPlacement savedPlacement;
-    private readonly RadioTile radioTile = new();
+    private readonly RadioTile radioTile;
     private readonly TaskbarHost taskbarHost;
     private IntPtr windowHandle;
     private double compactHeight = 84;
@@ -43,7 +42,7 @@ public sealed class WidgetWindow : Window
 
     public bool IsTaskbarMode => isTaskbarMode;
 
-    public WidgetWindow()
+    internal WidgetWindow(TaskbarHost taskbarHost, RadioTile radioTile)
     {
         Title = "AirBar";
         Width = WidgetWidth;
@@ -62,7 +61,8 @@ public sealed class WidgetWindow : Window
         Left = isTaskbarMode ? OffScreen : savedPlacement.Left ?? double.NaN;
         Top = isTaskbarMode ? OffScreen : savedPlacement.BarTop ?? double.NaN;
 
-        taskbarHost = new TaskbarHost([radioTile]);
+        this.taskbarHost = taskbarHost;
+        this.radioTile = radioTile;
         radioTile.ToggleRequested += ToggleAboveTaskbarWidget;
         radioTile.CommandRequested += SendPlayerCommand;
         radioTile.VolumeStepRequested += volumeDirection =>
@@ -258,30 +258,14 @@ public sealed class WidgetWindow : Window
 
     private async Task InitializeWebViewAsync()
     {
-        Directory.CreateDirectory(AppDataFolder);
-        // AirBar is a background player: let it start and keep audio while its window is off screen.
-        var environmentOptions = new CoreWebView2EnvironmentOptions(
-            "--autoplay-policy=no-user-gesture-required --disable-background-media-suspend "
-            + "--disable-renderer-backgrounding --disable-background-timer-throttling --disable-backgrounding-occluded-windows");
-        CoreWebView2Environment webViewEnvironment = await CoreWebView2Environment.CreateAsync(
-            browserExecutableFolder: null,
-            userDataFolder: Path.Combine(AppDataFolder, "WebView2"),
-            options: environmentOptions);
+        CoreWebView2Environment webViewEnvironment = await SharedWebViewEnvironment.GetAsync();
 
         webView.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 0x14, 0x14, 0x18);
         await webView.EnsureCoreWebView2Async(webViewEnvironment);
 
         CoreWebView2 browserCore = webView.CoreWebView2;
-        browserCore.Settings.AreDefaultContextMenusEnabled = false;
-        browserCore.Settings.IsStatusBarEnabled = false;
-        browserCore.Settings.IsZoomControlEnabled = false;
-        browserCore.Settings.AreBrowserAcceleratorKeysEnabled = false;
-        browserCore.Settings.IsSwipeNavigationEnabled = false;
-        browserCore.Settings.AreDevToolsEnabled = Environment.GetEnvironmentVariable("AIRBAR_DEVTOOLS") == "1";
+        SharedWebViewEnvironment.PrepareBrowser(browserCore);
         browserCore.Settings.IsNonClientRegionSupportEnabled = true;
-
-        string pageFolder = Path.Combine(AppContext.BaseDirectory, "wwwroot");
-        browserCore.SetVirtualHostNameToFolderMapping(VirtualHostName, pageFolder, CoreWebView2HostResourceAccessKind.Allow);
         browserCore.WebMessageReceived += HandlePageMessage;
         // Links (a video's "Open on YouTube", the YouTube player's own logo) open in the default browser, never in a WebView popup.
         browserCore.NewWindowRequested += (_, newWindowEventArgs) =>

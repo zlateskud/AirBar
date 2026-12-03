@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
+using AirBar.Rates;
 using Microsoft.Win32;
 
 namespace AirBar;
@@ -16,8 +18,9 @@ internal sealed class TrayIcon : IDisposable
     private readonly ToolStripMenuItem toggleVisibilityMenuEntry;
     private readonly ToolStripMenuItem topmostMenuEntry;
     private readonly ToolStripMenuItem autostartMenuEntry;
+    private readonly ContextMenuStrip trayContextMenu;
 
-    public TrayIcon(WidgetWindow widgetWindow)
+    internal TrayIcon(WidgetWindow widgetWindow, RatesService ratesService, Action<bool> setRatesTileShown)
     {
         this.widgetWindow = widgetWindow;
         MigrateLegacyAutostart();
@@ -40,12 +43,15 @@ internal sealed class TrayIcon : IDisposable
         };
         var exitMenuEntry = new ToolStripMenuItem("Exit", null, (_, _) => widgetWindow.ExitApplication());
 
-        var trayContextMenu = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true };
+        ToolStripMenuItem ratesMenuEntry = CreateRatesMenu(ratesService, setRatesTileShown);
+        trayContextMenu = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true };
         trayContextMenu.Items.AddRange([
             toggleVisibilityMenuEntry,
             playPauseMenuEntry,
             new ToolStripMenuItem("Radio Record", null, (_, _) => widgetWindow.SendPlayerCommand("source:record")),
             new ToolStripMenuItem("Kiss FM", null, (_, _) => widgetWindow.SendPlayerCommand("source:kiss")),
+            new ToolStripSeparator(),
+            ratesMenuEntry,
             new ToolStripSeparator(),
             taskbarModeMenuEntry,
             topmostMenuEntry,
@@ -60,7 +66,7 @@ internal sealed class TrayIcon : IDisposable
             autostartMenuEntry.Checked = IsAutostartEnabled();
             taskbarModeMenuEntry.Checked = widgetWindow.IsTaskbarMode;
         };
-        widgetWindow.ContextMenuRequested += () => trayContextMenu.Show(Cursor.Position);
+        widgetWindow.ContextMenuRequested += ShowMenuAtCursor;
 
         notifyIcon = new NotifyIcon
         {
@@ -78,6 +84,49 @@ internal sealed class TrayIcon : IDisposable
         };
         widgetWindow.NowPlayingChanged += nowPlayingText =>
             notifyIcon.Text = Truncate(string.IsNullOrWhiteSpace(nowPlayingText) ? "AirBar" : nowPlayingText, 127);
+    }
+
+    /// <summary>The same menu opens from the tray icon and from a right-click on any tile.</summary>
+    public void ShowMenuAtCursor() => trayContextMenu.Show(Cursor.Position);
+
+    /// <summary>"Exchange rates" submenu: show the tile, pick the currency, limit the best rates to banks.</summary>
+    private static ToolStripMenuItem CreateRatesMenu(RatesService ratesService, Action<bool> setRatesTileShown)
+    {
+        var showTileMenuEntry = new ToolStripMenuItem("Show in taskbar") { Checked = ratesService.IsTileShown };
+        showTileMenuEntry.Click += (_, _) =>
+        {
+            bool isShown = !ratesService.IsTileShown;
+            ratesService.SetTileShown(isShown);
+            setRatesTileShown(isShown);
+        };
+        var currencyMenuEntries = new List<ToolStripMenuItem>();
+        foreach (string currency in RatesService.Currencies)
+        {
+            currencyMenuEntries.Add(new ToolStripMenuItem(currency, null, (_, _) => ratesService.SelectCurrency(currency)));
+        }
+
+        var banksOnlyMenuEntry = new ToolStripMenuItem("Banks only");
+        banksOnlyMenuEntry.Click += (_, _) => ratesService.SetBanksOnly(!ratesService.IsBanksOnly);
+        var ratesMenuEntry = new ToolStripMenuItem("Exchange rates");
+        var ratesDropDown = (ToolStripDropDownMenu)ratesMenuEntry.DropDown;
+        ratesDropDown.ShowImageMargin = false;
+        ratesDropDown.ShowCheckMargin = true;
+        ratesMenuEntry.DropDownItems.Add(showTileMenuEntry);
+        ratesMenuEntry.DropDownItems.Add(new ToolStripSeparator());
+        ratesMenuEntry.DropDownItems.AddRange(currencyMenuEntries.ToArray());
+        ratesMenuEntry.DropDownItems.Add(new ToolStripSeparator());
+        ratesMenuEntry.DropDownItems.Add(banksOnlyMenuEntry);
+        ratesMenuEntry.DropDownOpening += (_, _) =>
+        {
+            showTileMenuEntry.Checked = ratesService.IsTileShown;
+            foreach (ToolStripMenuItem currencyMenuEntry in currencyMenuEntries)
+            {
+                currencyMenuEntry.Checked = currencyMenuEntry.Text == ratesService.Currency;
+            }
+
+            banksOnlyMenuEntry.Checked = ratesService.IsBanksOnly;
+        };
+        return ratesMenuEntry;
     }
 
     private void ToggleTopmost()

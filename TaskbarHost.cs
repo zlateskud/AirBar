@@ -24,6 +24,7 @@ internal sealed class TaskbarHost : IDisposable
 
     private readonly IReadOnlyList<ITaskbarTile> tiles;
     private readonly Border[] tileSlots;
+    private readonly bool[] tileShownFlags;
     private readonly StackPanel tileRow;
     private readonly DispatcherTimer placementTimer;
 
@@ -35,13 +36,8 @@ internal sealed class TaskbarHost : IDisposable
     public TaskbarHost(IReadOnlyList<ITaskbarTile> tiles)
     {
         this.tiles = tiles;
-        tileSlots = tiles
-            .Select((tile, tileIndex) => new Border
-            {
-                Child = tile.View,
-                Margin = new Thickness(tileIndex == 0 ? 0 : TileGapDips, 0, 0, 0),
-            })
-            .ToArray();
+        tileSlots = tiles.Select(tile => new Border { Child = tile.View }).ToArray();
+        tileShownFlags = tiles.Select(_ => true).ToArray();
         tileRow = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (Border tileSlot in tileSlots)
         {
@@ -72,11 +68,27 @@ internal sealed class TaskbarHost : IDisposable
         DestroyChild();
     }
 
+    /// <summary>Shows or hides one tile; the others close up and the strip is re-measured at once.</summary>
+    public void SetTileShown(ITaskbarTile tile, bool isShown)
+    {
+        int tileIndex = IndexOf(tile);
+        if (tileIndex < 0 || tileShownFlags[tileIndex] == isShown)
+        {
+            return;
+        }
+
+        tileShownFlags[tileIndex] = isShown;
+        if (IsAttached)
+        {
+            Attach();
+        }
+    }
+
     /// <summary>Screen rectangle of one tile in physical pixels, used to anchor that tile's popup above it.</summary>
     public NativeMethods.ScreenRect? GetTileScreenBounds(ITaskbarTile tile)
     {
         int tileIndex = IndexOf(tile);
-        if (!IsAttached || tileIndex < 0)
+        if (!IsAttached || tileIndex < 0 || !tileShownFlags[tileIndex])
         {
             return null;
         }
@@ -188,10 +200,20 @@ internal sealed class TaskbarHost : IDisposable
             lastPlacement = default;
         }
 
+        int[] shownTileIndexes = ShownTileIndexes();
         for (int tileIndex = 0; tileIndex < tiles.Count; tileIndex++)
         {
-            tiles[tileIndex].SetCompact(tileLayout.CompactFlags[tileIndex]);
-            tileSlots[tileIndex].Width = tileLayout.WidthsDips[tileIndex];
+            int shownPosition = Array.IndexOf(shownTileIndexes, tileIndex);
+            Border tileSlot = tileSlots[tileIndex];
+            tileSlot.Visibility = shownPosition >= 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (shownPosition < 0)
+            {
+                continue;
+            }
+
+            tiles[tileIndex].SetCompact(tileLayout.CompactFlags[shownPosition]);
+            tileSlot.Width = tileLayout.WidthsDips[shownPosition];
+            tileSlot.Margin = new Thickness(shownPosition == 0 ? 0 : TileGapDips, 0, 0, 0);
         }
 
         tileRow.Height = heightPixels / dpiScale;
@@ -204,17 +226,18 @@ internal sealed class TaskbarHost : IDisposable
     }
 
     /// <summary>
-    /// Widths for the given room: every tile full if they fit (shrinking towards their minimum first),
+    /// Widths, one per shown tile, for the given room: every tile full if they fit (shrinking towards their minimum first),
     /// otherwise the rightmost tiles go compact one by one; null when even all-compact does not fit.
     /// </summary>
     private TileLayout? PlanTileLayout(double availableWidthDips)
     {
-        double gapsWidthDips = TileGapDips * Math.Max(0, tiles.Count - 1);
-        for (int compactTileCount = 0; compactTileCount <= tiles.Count; compactTileCount++)
+        ITaskbarTile[] shownTiles = ShownTileIndexes().Select(tileIndex => tiles[tileIndex]).ToArray();
+        double gapsWidthDips = TileGapDips * Math.Max(0, shownTiles.Length - 1);
+        for (int compactTileCount = 0; compactTileCount <= shownTiles.Length; compactTileCount++)
         {
-            bool[] compactFlags = tiles.Select((_, tileIndex) => tileIndex >= tiles.Count - compactTileCount).ToArray();
-            double minimumTotalDips = gapsWidthDips + tiles
-                .Select((tile, tileIndex) => compactFlags[tileIndex] ? tile.CompactWidthDips : tile.MinimumWidthDips)
+            bool[] compactFlags = shownTiles.Select((_, shownPosition) => shownPosition >= shownTiles.Length - compactTileCount).ToArray();
+            double minimumTotalDips = gapsWidthDips + shownTiles
+                .Select((tile, shownPosition) => compactFlags[shownPosition] ? tile.CompactWidthDips : tile.MinimumWidthDips)
                 .Sum();
             if (availableWidthDips < minimumTotalDips)
             {
@@ -223,19 +246,19 @@ internal sealed class TaskbarHost : IDisposable
 
             // Hand the spare room back to full tiles, left to right, up to their full width.
             double spareWidthDips = availableWidthDips - minimumTotalDips;
-            double[] widthsDips = new double[tiles.Count];
-            for (int tileIndex = 0; tileIndex < tiles.Count; tileIndex++)
+            double[] widthsDips = new double[shownTiles.Length];
+            for (int shownPosition = 0; shownPosition < shownTiles.Length; shownPosition++)
             {
-                ITaskbarTile tile = tiles[tileIndex];
-                if (compactFlags[tileIndex])
+                ITaskbarTile tile = shownTiles[shownPosition];
+                if (compactFlags[shownPosition])
                 {
-                    widthsDips[tileIndex] = tile.CompactWidthDips;
+                    widthsDips[shownPosition] = tile.CompactWidthDips;
                     continue;
                 }
 
                 double grownWidthDips = Math.Min(tile.FullWidthDips - tile.MinimumWidthDips, spareWidthDips);
                 spareWidthDips -= grownWidthDips;
-                widthsDips[tileIndex] = Math.Floor(tile.MinimumWidthDips + grownWidthDips);
+                widthsDips[shownPosition] = Math.Floor(tile.MinimumWidthDips + grownWidthDips);
             }
 
             return new TileLayout(widthsDips, compactFlags, widthsDips.Sum() + gapsWidthDips);
@@ -246,10 +269,13 @@ internal sealed class TaskbarHost : IDisposable
 
     private TileLayout FullTileLayout()
     {
-        double[] widthsDips = tiles.Select(tile => tile.FullWidthDips).ToArray();
-        double gapsWidthDips = TileGapDips * Math.Max(0, tiles.Count - 1);
-        return new TileLayout(widthsDips, new bool[tiles.Count], widthsDips.Sum() + gapsWidthDips);
+        double[] widthsDips = ShownTileIndexes().Select(tileIndex => tiles[tileIndex].FullWidthDips).ToArray();
+        double gapsWidthDips = TileGapDips * Math.Max(0, widthsDips.Length - 1);
+        return new TileLayout(widthsDips, new bool[widthsDips.Length], widthsDips.Sum() + gapsWidthDips);
     }
+
+    private int[] ShownTileIndexes() =>
+        Enumerable.Range(0, tiles.Count).Where(tileIndex => tileShownFlags[tileIndex]).ToArray();
 
     private void DestroyChild()
     {

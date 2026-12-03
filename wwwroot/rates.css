@@ -1,0 +1,149 @@
+:root {
+  --surface: #1c1c22;
+  --card: #26262e;
+  --pill: #222229;
+  --line: #2c2c34;
+  --text: #f3f2f7;
+  --text-soft: #d8d6de;
+  --text-muted: #a3a1ad;
+  --up: #ffb44d;
+  --down: #6cb6ff;
+  --flat: #9d9ba8;
+  --up-surface: #2b2620;
+  --up-line: #5a4526;
+  --down-surface: #1f2630;
+  --down-line: #2f4a66;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--surface);
+  color: var(--text);
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  font-size: 13px;
+  overflow: hidden;
+  user-select: none;
+}
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--down); outline-offset: 2px; }
+.number { font-variant-numeric: tabular-nums; }
+
+.rates {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.rates-head { display: flex; align-items: center; gap: 8px; }
+.currency-switch { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--card); }
+.currency-switch button {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.currency-switch button:hover { color: var(--text); }
+.currency-switch button.is-active { background: #3a3a45; color: var(--text); font-weight: 700; }
+.day-label { margin-left: auto; text-align: right; font-size: 12px; line-height: 1.35; color: var(--text-muted); }
+
+.state-note { display: none; padding: 10px 12px; border-radius: 10px; background: var(--pill); color: var(--text-soft); font-size: 12px; line-height: 1.45; }
+.state-note.is-visible { display: block; }
+body.is-empty .offer-cards,
+body.is-empty .reference-rates,
+body.is-empty .forecast-card,
+body.is-empty .history,
+body.is-empty .offices { display: none; }
+
+.offer-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.offer-card { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--card); min-width: 0; }
+.offer-label { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.offer-term { font-size: 10.5px; padding: 0 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); color: var(--text-soft); line-height: 17px; }
+.offer-rate { display: flex; align-items: baseline; gap: 8px; }
+.rate-big { font-size: 27px; font-weight: 650; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
+.offer-office { font-size: 12px; color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.offer-more { font-size: 11px; color: var(--text-muted); }
+
+.change { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.change svg { width: 1em; height: 1em; flex: none; }
+.change.is-up { color: var(--up); }
+.change.is-down { color: var(--down); }
+.change.is-flat { color: var(--flat); }
+
+.reference-rates { display: flex; gap: 10px; font-size: 12px; }
+.reference-pill { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 8px 11px; border-radius: 10px; background: var(--pill); }
+.reference-name { color: var(--text-muted); }
+.reference-value { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.reference-value .change { font-size: 11.5px; }
+
+.forecast-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px #34343e; }
+.forecast-card.is-likely-up { background: var(--up-surface); box-shadow: inset 0 0 0 1px var(--up-line); }
+.forecast-card.is-likely-down { background: var(--down-surface); box-shadow: inset 0 0 0 1px var(--down-line); }
+.forecast-head { display: flex; align-items: center; gap: 10px; }
+.forecast-badge { flex: none; width: 38px; height: 38px; border-radius: 19px; display: grid; place-items: center; }
+.forecast-badge svg { width: 19px; height: 19px; }
+.forecast-badge.is-likely { color: #1c1c22; }
+.forecast-badge.is-likely.is-up { background: var(--up); }
+.forecast-badge.is-likely.is-down { background: var(--down); }
+.forecast-badge.is-lean { border: 2px dashed currentColor; }
+.forecast-badge.is-lean.is-up { color: var(--up); }
+.forecast-badge.is-lean.is-down { color: var(--down); }
+.forecast-badge.is-none { border: 2px solid #5a5866; color: var(--flat); }
+.forecast-title-block { flex: 1; min-width: 0; }
+.forecast-day { font-size: 12px; color: var(--text-muted); }
+.forecast-title { font-size: 17px; font-weight: 650; }
+.forecast-percent { text-align: right; }
+.forecast-percent-label { font-size: 11px; color: var(--text-muted); }
+.forecast-percent-value { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.forecast-meter { height: 6px; border-radius: 3px; background: #34343e; overflow: hidden; }
+.forecast-meter-fill { height: 100%; border-radius: 3px; }
+.forecast-meter-fill.is-up { background: var(--up); }
+.forecast-meter-fill.is-down { background: var(--down); }
+.forecast-meter-fill.is-lean { opacity: 0.6; }
+.official-tomorrow { display: none; justify-content: space-between; align-items: center; padding: 7px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.18); font-size: 12px; color: var(--text-soft); }
+.official-tomorrow.is-visible { display: flex; }
+.forecast-reason { font-size: 11.5px; line-height: 1.45; color: var(--text-soft); }
+.forecast-score { font-size: 11px; color: var(--text-muted); }
+
+.history { display: flex; flex-direction: column; gap: 6px; }
+.history-head { display: flex; align-items: center; gap: 11px; font-size: 11px; color: var(--text-muted); }
+.history-title { margin-right: auto; font-weight: 600; color: var(--text); }
+.legend { display: inline-flex; align-items: center; gap: 5px; }
+.legend-line { display: inline-block; width: 12px; height: 0; border-top: 2px solid; }
+.legend-banks { border-color: var(--up); }
+.legend-cheapest { border-color: var(--down); }
+.legend-official { border-top-style: dashed; border-color: var(--flat); }
+.history-chart svg { display: block; width: 100%; height: 106px; overflow: visible; }
+.history-chart text { fill: #8d8b98; font-size: 10px; font-variant-numeric: tabular-nums; }
+
+.side-label { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.side-icon { flex: none; width: 15px; height: 15px; }
+.side-icon.is-buy { color: #7fd6c2; }
+.side-icon.is-sell { color: #c3b3ff; }
+
+.offices { flex: 1 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.office-column { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 9px 10px 4px; border-radius: 12px; background: var(--pill); }
+.office-column-head { display: flex; align-items: center; gap: 6px; padding-bottom: 4px; font-size: 12px; font-weight: 600; }
+.office-column-head .offer-term { margin-left: auto; font-weight: 400; }
+.office-rows { list-style: none; min-height: 116px; }
+.office-row { display: flex; align-items: center; gap: 6px; height: 29px; border-bottom: 1px solid #2c2c34; font-size: 12px; }
+.office-row:last-child { border-bottom: 0; }
+.office-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-soft); }
+.office-rate { flex: none; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.rates-foot { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--text-muted); }
+.banks-only { display: inline-flex; align-items: center; gap: 5px; color: var(--text-soft); cursor: pointer; }
+.banks-only input { accent-color: var(--down); }
+.sources { margin-right: auto; }
+.sources a { color: #8ab4ff; text-decoration: none; }
+.sources a:hover { color: #b8d0ff; }
+.refresh-button { height: 26px; padding: 0 10px; border-radius: 8px; background: var(--card); font-weight: 600; color: var(--text-soft); }
+.refresh-button:hover { background: #30303a; }
+.refresh-button:disabled { opacity: 0.6; cursor: default; }

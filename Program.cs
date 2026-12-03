@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Windows;
+using AirBar.Rates;
 
 namespace AirBar;
 
@@ -19,9 +20,24 @@ public static class Program
 
         MigrateLegacyDataFolder();
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        var widgetWindow = new WidgetWindow();
-        using var trayIcon = new TrayIcon(widgetWindow);
+
+        // The taskbar strip, left to right: the radio, then today's exchange rate.
+        var radioTile = new RadioTile();
+        var ratesTile = new RatesTile();
+        var taskbarHost = new TaskbarHost([radioTile, ratesTile]);
+        var ratesService = new RatesService(SharedWebViewEnvironment.AppDataFolder);
+        taskbarHost.SetTileShown(ratesTile, ratesService.IsTileShown);
+
+        var widgetWindow = new WidgetWindow(taskbarHost, radioTile);
+        var ratesWindow = new RatesWindow(ratesService, taskbarHost, ratesTile);
+        ratesService.SnapshotChanged += ratesTile.UpdateSnapshot;
+        ratesTile.ToggleRequested += ratesWindow.ToggleAboveTile;
+        ratesTile.CurrencyStepRequested += ratesService.StepCurrency;
+
+        using var trayIcon = new TrayIcon(widgetWindow, ratesService, isShown => taskbarHost.SetTileShown(ratesTile, isShown));
+        ratesTile.MenuRequested += trayIcon.ShowMenuAtCursor;
         widgetWindow.Show();
+        ratesService.Start();
         application.Run();
     }
 
