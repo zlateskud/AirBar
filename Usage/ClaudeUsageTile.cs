@@ -127,6 +127,17 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
         sessionRow.SetLabelWidth(labelWidth);
         weeklyRow.SetLabelWidth(labelWidth);
         modelRow.SetLabelWidth(labelWidth);
+
+        // One value column for all rows, as wide as the widest text, so every bar has the same length.
+        double valueWidth = Math.Max(sessionRow.MeasureValueWidth(), weeklyRow.MeasureValueWidth());
+        if (hasModelRow)
+        {
+            valueWidth = Math.Max(valueWidth, modelRow.MeasureValueWidth());
+        }
+
+        sessionRow.SetValueWidth(valueWidth);
+        weeklyRow.SetValueWidth(valueWidth);
+        modelRow.SetValueWidth(valueWidth);
         rootGrid.ToolTip = BuildTooltip(usageSnapshot, now);
     }
 
@@ -248,6 +259,7 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
         private readonly Border barFill;
         private readonly TextBlock valueText;
         private readonly ColumnDefinition labelColumn;
+        private readonly ColumnDefinition valueColumn;
         private TaskbarPalette rowPalette = new(IsLight: false);
 
         public LimitRow(string label)
@@ -275,7 +287,8 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
             labelColumn = new ColumnDefinition { Width = new GridLength(13) };
             Panel.ColumnDefinitions.Add(labelColumn);
             Panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            valueColumn = new ColumnDefinition { Width = GridLength.Auto };
+            Panel.ColumnDefinitions.Add(valueColumn);
             Grid.SetColumn(barTrack, 1);
             Grid.SetColumn(valueText, 2);
             Panel.Children.Add(labelText);
@@ -296,6 +309,14 @@ internal sealed class ClaudeUsageTile : ITaskbarTile
         }
 
         public void SetLabel(string label) => labelText.Text = label;
+
+        public double MeasureValueWidth()
+        {
+            valueText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return Math.Ceiling(valueText.DesiredSize.Width);
+        }
+
+        public void SetValueWidth(double valueWidth) => valueColumn.Width = new GridLength(valueWidth);
 
         /// <summary>Every row shares one label width, so the bars line up under each other.</summary>
         public void SetLabelWidth(double labelWidth) => labelColumn.Width = new GridLength(labelWidth);
