@@ -17,7 +17,7 @@ It plays every station of [Radio Record](https://www.radiorecord.ru/) (117+) and
     <td valign="top"><img src="docs/airbar-rates.png" alt="Exchange rates popup" width="300"></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/airbar-player.png" alt="Player" width="372"></td>
+    <td colspan="2"><img src="docs/airbar-player.png" alt="The player on its New tab" width="372"></td>
   </tr>
 </table>
 
