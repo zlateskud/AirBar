@@ -36,6 +36,8 @@ public sealed class WidgetWindow : Window
     private DateTime lastAutoHideUtc = DateTime.MinValue;
     private DateTime lastShownAboveTaskbarUtc = DateTime.MinValue;
     private bool isPopupShown;
+    private bool isPanelPreferred;
+    private double expandedHeight = 484;
 
     public event Action<string>? NowPlayingChanged;
     public event Action? ContextMenuRequested;
@@ -202,7 +204,8 @@ public sealed class WidgetWindow : Window
             return;
         }
 
-        PostToPage(new { type = "command", command = "collapse" });
+        // The player opens the way it was left: with the station list if the user had it open.
+        PostToPage(new { type = "command", command = isPanelPreferred ? "expand" : "collapse" });
         lastShownAboveTaskbarUtc = DateTime.UtcNow;
         isPopupShown = true;
         if (!IsVisible)
@@ -217,12 +220,15 @@ public sealed class WidgetWindow : Window
             anchorBounds.Left, anchorBounds.Top, anchorBounds.Right, anchorBounds.Bottom)).WorkingArea;
         double targetScale = taskbarHost.GetDpiScale();
         int popupWidthPixels = (int)Math.Round(Width * targetScale);
-        int popupHeightPixels = (int)Math.Round(compactHeight * targetScale);
+        int popupHeightPixels = (int)Math.Round((isPanelPreferred ? expandedHeight : compactHeight) * targetScale);
         int edgePixels = (int)Math.Round(4 * targetScale);
         int popupLeftPixels = Math.Clamp(anchorBounds.Left, workAreaPixels.Left + edgePixels,
             Math.Max(workAreaPixels.Left + edgePixels, workAreaPixels.Right - popupWidthPixels - edgePixels));
         int popupTopPixels = workAreaPixels.Bottom - popupHeightPixels - (int)Math.Round(10 * targetScale);
-        isExpanded = false;
+        // Above the taskbar the list always grows up from the bar.
+        isExpanded = isPanelPreferred;
+        isGrowingUp = isPanelPreferred;
+        PostToPage(new { type = "layout", growsUp = isPanelPreferred });
         isApplyingSize = true;
         // Twice: the first move may cross into a monitor with another DPI, and WPF then rescales the window.
         for (int placementPass = 0; placementPass < 2; placementPass++)
@@ -237,7 +243,7 @@ public sealed class WidgetWindow : Window
         {
             // WPF may finish rescaling for the new monitor only now: put the popup back where it belongs.
             NativeMethods.GetWindowRect(windowHandle, out NativeMethods.ScreenRect settledBounds);
-            if (isPopupShown && !isExpanded && (settledBounds.Left != popupLeftPixels || settledBounds.Bottom != popupTopPixels + popupHeightPixels))
+            if (isPopupShown && isExpanded == isPanelPreferred && (settledBounds.Left != popupLeftPixels || settledBounds.Bottom != popupTopPixels + popupHeightPixels))
             {
                 isApplyingSize = true;
                 NativeMethods.MoveWindowAtomically(windowHandle, popupLeftPixels, popupTopPixels, popupWidthPixels, popupHeightPixels);
@@ -292,7 +298,22 @@ public sealed class WidgetWindow : Window
                 NativeMethods.SendMessage(windowHandle, NativeMethods.WmNcLeftButtonDown, NativeMethods.HtCaption, IntPtr.Zero);
                 break;
             case "resize":
-                ApplyRequestedSize(messageRoot.GetProperty("height").GetDouble(), messageRoot.GetProperty("expanded").GetBoolean());
+                double requestedHeight = messageRoot.GetProperty("height").GetDouble();
+                bool shouldExpand = messageRoot.GetProperty("expanded").GetBoolean();
+                if (shouldExpand)
+                {
+                    expandedHeight = requestedHeight;
+                }
+
+                ApplyRequestedSize(requestedHeight, shouldExpand);
+                break;
+            case "panelPreference":
+                isPanelPreferred = messageRoot.GetProperty("isOpen").GetBoolean();
+                if (!isTaskbarMode && isPanelPreferred)
+                {
+                    SendPlayerCommand("expand");
+                }
+
                 break;
             case "status":
                 PlayerStatus playerStatus = ReadPlayerStatus(messageRoot);

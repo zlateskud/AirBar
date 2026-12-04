@@ -357,7 +357,7 @@ internal sealed class RadioTile : ITaskbarTile
         string tooltipText = playerStatus is null
             ? "AirBar"
             : $"{playerStatus.StationTitle}\n{trackLabel}\nVolume {(playerStatus.IsMuted ? "muted" : playerStatus.VolumePercent + "%")}{newReleaseLine}\n\n"
-              + "Scroll: volume · Click: stations · Right-click: menu";
+              + "Scroll: volume · Click: player · Right-click: menu";
         rootGrid.ToolTip = TileToolTip.Create(tooltipText, palette);
 
         bool isActive = playerStatus is not null && (playerStatus.IsPlaying || playerStatus.IsLoading);

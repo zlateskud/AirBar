@@ -57,6 +57,7 @@ const playerState = Object.assign(
     favoriteKeys: [],
     activeTab: 'kiss',
     wasPlaying: false,
+    isPanelOpen: false,
   },
   readStoredJson(STATE_STORAGE_KEY) || {},
 );
@@ -160,6 +161,10 @@ function runHostCommand(hostMessage) {
     case 'collapse':
       if (isExpanded) setExpanded(false);
       else postToHost({ type: 'resize', height: BAR_HEIGHT, expanded: false });
+      break;
+    case 'expand':
+      if (!isExpanded) setExpanded(true);
+      else requestPlayerHeight();
       break;
     case 'source:record':
     case 'source:kiss':
@@ -768,6 +773,17 @@ function scrollCurrentRowIntoView() {
   if (currentRow) currentRow.scrollIntoView({ block: 'center' });
 }
 
+/**
+ * Only the user opening or closing the list changes what the player opens with next time;
+ * closing the popup (a click outside, Esc, −) leaves it as it was.
+ */
+function rememberPanelOpen(isPanelOpen) {
+  if (playerState.isPanelOpen === isPanelOpen) return;
+  playerState.isPanelOpen = isPanelOpen;
+  savePlayerState();
+  postToHost({ type: 'panelPreference', isOpen: isPanelOpen });
+}
+
 function setExpanded(shouldExpand) {
   isExpanded = shouldExpand;
   if (isExpanded) {
@@ -864,6 +880,7 @@ function handleBarToggleClick() {
     return;
   }
   setExpanded(!isExpanded);
+  rememberPanelOpen(isExpanded);
 }
 
 ui.meta.addEventListener('click', handleBarToggleClick);
@@ -871,10 +888,7 @@ ui.art.addEventListener('click', handleBarToggleClick);
 ui.playButton.addEventListener('click', togglePlayback);
 ui.previousButton.addEventListener('click', () => stepStation(-1));
 ui.nextButton.addEventListener('click', () => stepStation(1));
-ui.hideButton.addEventListener('click', () => {
-  setExpanded(false);
-  postToHost({ type: 'hide' });
-});
+ui.hideButton.addEventListener('click', () => postToHost({ type: 'hide' }));
 
 document.addEventListener('keydown', (keyEvent) => {
   const isTypingInSearch = document.activeElement === ui.searchInput;
@@ -928,15 +942,17 @@ document.addEventListener('keydown', (keyEvent) => {
       break;
     case 'Escape':
       if (typeof handleReleasesEscape === 'function' && handleReleasesEscape()) break;
-      if (isExpanded) setExpanded(false);
-      else postToHost({ type: 'hide' });
+      postToHost({ type: 'hide' });
       break;
     case 'Tab':
       break;
     default:
       if (keyEvent.key.length === 1 && !keyEvent.ctrlKey && !keyEvent.altKey && !keyEvent.metaKey) {
         if (playerState.activeTab === 'releases') setActiveTab(currentStation ? currentStation.source : 'kiss');
-        if (!isExpanded) setExpanded(true);
+        if (!isExpanded) {
+          setExpanded(true);
+          rememberPanelOpen(true);
+        }
         ui.searchInput.focus();
       }
   }
@@ -947,4 +963,5 @@ document.addEventListener('keydown', (keyEvent) => {
 applyVolume();
 updateTabCounts();
 setExpanded(false);
+postToHost({ type: 'panelPreference', isOpen: playerState.isPanelOpen });
 loadCatalog();
