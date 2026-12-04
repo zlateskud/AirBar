@@ -30,11 +30,7 @@ const releaseUi = {
   videoOpen: document.getElementById('videoOpen'),
   videoClose: document.getElementById('videoClose'),
   filters: document.getElementById('releaseFilters'),
-  allCount: document.getElementById('allReleaseCount'),
-  followingCount: document.getElementById('followingReleaseCount'),
-  labelCount: document.getElementById('labelReleaseCount'),
   sort: document.getElementById('releaseSort'),
-  caption: document.getElementById('releaseCaption'),
   followToggle: document.getElementById('followToggle'),
   scroller: document.getElementById('releaseScroller'),
   rows: document.getElementById('releaseRows'),
@@ -97,7 +93,20 @@ function parseReleaseTitle(uploadTitle) {
     .replace(/^["“„«']+|["”»']+$/g, '')
     .trim();
   if (!artist || !song) return null;
-  return { artist, song, kind: kindEntry ? kindEntry[1] : 'Video' };
+  return { artist: tidyArtistName(artist), song, kind: kindEntry ? kindEntry[1] : 'Video' };
+}
+
+/** Channel-style names read as names: "AlexVelea" → "Alex Velea", "zodierofficial" → "Zodier", "LiviuTeodorescu." → "Liviu Teodorescu". */
+function tidyArtistName(rawArtist) {
+  const tidiedArtist = rawArtist
+    .replace(/[.\s]+$/, '')
+    .replace(/(?<=\S)\s*(official|oficial)$/i, '')
+    .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
+    .trim();
+  if (!tidiedArtist) return rawArtist;
+  return tidiedArtist === tidiedArtist.toLowerCase()
+    ? tidiedArtist.charAt(0).toUpperCase() + tidiedArtist.slice(1)
+    : tidiedArtist;
 }
 
 async function fetchChannelReleases(watchedChannel) {
@@ -167,6 +176,10 @@ function loadReleases() {
 
 /* ───────────── new-song signal (taskbar dot, tab badge) ───────────── */
 
+const NEWEST_SORT_ICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/></svg>';
+const POPULAR_SORT_ICON = '<svg viewBox="0 0 24 24"><path d="M5 19V13M12 19V6M19 19v-9"/></svg>';
+let releasesUnseenWhenOpened = new Set();
+
 function isNewRelease(release) {
   return Date.now() - release.publishedAt <= RELEASE_NEW_DAYS * DAY_MS;
 }
@@ -195,10 +208,11 @@ function markReleasesSeen() {
   publishStatus();
 }
 
+/** A dot, not a number: it only says there is something you have not seen, like the dot on the taskbar tile. */
 function renderReleaseBadge() {
   const unseenCount = unseenNewReleases().length;
-  releaseUi.badge.textContent = unseenCount ? String(unseenCount) : '';
   releaseUi.badge.classList.toggle('is-visible', unseenCount > 0);
+  releaseUi.badge.title = unseenCount === 1 ? '1 new song' : `${unseenCount} new songs`;
 }
 
 /* ───────────── list ───────────── */
@@ -232,31 +246,35 @@ function visibleReleases() {
 
 function renderReleases() {
   renderReleaseBadge();
-  releaseUi.allCount.textContent = String(releases.length);
-  releaseUi.followingCount.textContent = String(releases.filter((release) => release.isFollowed).length);
-  releaseUi.labelCount.textContent = String(releases.filter((release) => !release.isFollowed).length);
+  const releaseCountByFilter = {
+    all: releases.length,
+    following: releases.filter((release) => release.isFollowed).length,
+    labels: releases.filter((release) => !release.isFollowed).length,
+  };
   for (const filterChip of releaseUi.filters.querySelectorAll('.chip')) {
     filterChip.classList.toggle('is-active', filterChip.dataset.filter === releaseState.filter);
+    filterChip.title = `${releaseCountByFilter[filterChip.dataset.filter]} songs in the last 30 days`;
   }
-  for (const sortButton of releaseUi.sort.querySelectorAll('button')) {
-    sortButton.classList.toggle('is-active', sortButton.dataset.sort === releaseState.sort);
-  }
-  releaseUi.caption.textContent = releaseState.sort === 'popular' ? 'Last 30 days · most viewed first' : 'Last 30 days · newest first';
+  const isPopularFirst = releaseState.sort === 'popular';
+  releaseUi.sort.innerHTML = isPopularFirst ? POPULAR_SORT_ICON : NEWEST_SORT_ICON;
+  releaseUi.sort.title = isPopularFirst ? 'Most viewed first · click for newest first' : 'Newest first · click for most viewed first';
+  releaseUi.sort.setAttribute('aria-label', releaseUi.sort.title);
 
   const shownReleases = visibleReleases();
   releaseUi.rows.innerHTML = shownReleases.map((release) => {
     const isPlaying = playingRelease && playingRelease.videoId === release.videoId;
-    const meta = [release.kind, formatAge(release.publishedAt), formatViews(release.views), release.channelTitle].join(' · ');
-    return `<li class="release-row${isPlaying ? ' is-playing' : ''}" data-video-id="${escapeHtml(release.videoId)}" title="${escapeHtml(`${release.artist} – ${release.song}`)}">
+    const artistLine = [release.artist, formatAge(release.publishedAt), formatViews(release.views)].join(' · ');
+    const rowTitle = `${release.artist} – ${release.song}\n${release.kind} · ${release.channelTitle}`;
+    const isUnseen = releasesUnseenWhenOpened.has(release.videoId);
+    return `<li class="release-row${isPlaying ? ' is-playing' : ''}" data-video-id="${escapeHtml(release.videoId)}" title="${escapeHtml(rowTitle)}">
       <div class="release-thumb">
         <img src="https://i.ytimg.com/vi/${escapeHtml(release.videoId)}/mqdefault.jpg" loading="lazy" alt="" draggable="false">
-        ${isNewRelease(release) ? '<span class="release-new">NEW</span>' : ''}
       </div>
       <div class="release-text">
         <div class="release-song">${escapeHtml(release.song)}</div>
-        <div class="release-artist">${escapeHtml(release.artist)}</div>
-        <div class="release-meta">${escapeHtml(meta)}</div>
+        <div class="release-meta">${escapeHtml(artistLine)}</div>
       </div>
+      ${isUnseen ? '<span class="release-unseen" aria-label="new"></span>' : '<span></span>'}
     </li>`;
   }).join('');
 
@@ -280,10 +298,8 @@ releaseUi.filters.addEventListener('click', (clickEvent) => {
   releaseUi.scroller.scrollTop = 0;
 });
 
-releaseUi.sort.addEventListener('click', (clickEvent) => {
-  const sortButton = clickEvent.target.closest('button');
-  if (!sortButton) return;
-  releaseState.sort = sortButton.dataset.sort;
+releaseUi.sort.addEventListener('click', () => {
+  releaseState.sort = releaseState.sort === 'popular' ? 'newest' : 'popular';
   saveReleaseState();
   renderReleases();
   releaseUi.scroller.scrollTop = 0;
@@ -299,7 +315,7 @@ releaseUi.rows.addEventListener('click', (clickEvent) => {
    A song plays like a station: the bar shows it, ⏯ ⏮ ⏭ and the taskbar controls drive it,
    and the YouTube player sits small in the cover tile. */
 
-const SONG_ACCENT = '#ff4f7a';
+const SONG_ACCENT = '#a78bfa';
 
 function loadYoutubeApi() {
   if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
@@ -580,6 +596,8 @@ releaseUi.labelChannelRows.addEventListener('change', (changeEvent) => {
 /* ───────────── tab hooks (called from app.js) ───────────── */
 
 function handleReleasesTabShown() {
+  // Songs still unseen at this moment keep their dot while the tab is open, though they count as seen from now on.
+  releasesUnseenWhenOpened = new Set(unseenNewReleases().map((release) => release.videoId));
   renderReleases();
   markReleasesSeen();
   if (Date.now() - releasesLoadedAt > RELEASE_REFRESH_MS) refreshReleases();

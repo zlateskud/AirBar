@@ -38,9 +38,6 @@ const ui = {
   volumeValue: document.getElementById('volumeValue'),
   tabs: document.getElementById('tabs'),
   tabIndicator: document.getElementById('tabIndicator'),
-  favoritesCount: document.getElementById('favoritesCount'),
-  recordCount: document.getElementById('recordCount'),
-  kissCount: document.getElementById('kissCount'),
   searchInput: document.getElementById('searchInput'),
   stationScroller: document.getElementById('stationScroller'),
   stationRows: document.getElementById('stationRows'),
@@ -743,9 +740,6 @@ function markCurrentRow() {
 }
 
 function updateTabCounts() {
-  ui.favoritesCount.textContent = playerState.favoriteKeys.length ? String(playerState.favoriteKeys.length) : '';
-  ui.recordCount.textContent = stationsBySource.record.length || '';
-  ui.kissCount.textContent = stationsBySource.kiss.length || '';
 }
 
 function positionTabIndicator() {
