@@ -265,18 +265,20 @@ internal sealed class RatesTile : ITaskbarTile
             tooltipBuilder.Append("BNM ").Append(FormatRate(ratesSnapshot.OfficialToday.Value, 4));
             if (ratesSnapshot.OfficialTomorrow is not null)
             {
-                tooltipBuilder.Append(" · tomorrow ").Append(FormatRate(ratesSnapshot.OfficialTomorrow.Value, 4));
+                tooltipBuilder.Append(" · ").Append(ratesSnapshot.NextDayName.ToLowerInvariant()).Append(' ')
+                    .Append(FormatRate(ratesSnapshot.OfficialTomorrow.Value, 4));
             }
 
             tooltipBuilder.AppendLine();
         }
 
         RatesForecast ratesForecast = ratesSnapshot.Forecast;
+        string nextDayName = ratesSnapshot.NextDayName;
         string forecastLine = ratesForecast.Kind switch
         {
-            ForecastKind.Likely => $"Tomorrow: likely {(ratesForecast.Direction > 0 ? "up" : "down")} (right {ratesForecast.RightPercent}% in testing)",
-            ForecastKind.Lean => $"Tomorrow: leaning {(ratesForecast.Direction > 0 ? "up" : "down")} (a weak hint, {ratesForecast.RightPercent}%)",
-            _ => "Tomorrow: no clear lean yet",
+            ForecastKind.Likely => $"{nextDayName}: likely {(ratesForecast.Direction > 0 ? "up" : "down")} (right {ratesForecast.RightPercent}% in testing)",
+            ForecastKind.Lean => $"{nextDayName}: leaning {(ratesForecast.Direction > 0 ? "up" : "down")} (a weak hint, {ratesForecast.RightPercent}%)",
+            _ => $"{nextDayName}: no clear lean yet",
         };
         tooltipBuilder.AppendLine(forecastLine);
         tooltipBuilder.AppendLine();

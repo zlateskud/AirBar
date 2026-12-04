@@ -55,6 +55,7 @@ internal sealed record RatesSnapshot(
     DateTimeOffset? UpdatedAt,
     string TodayLabel,
     string TomorrowLabel,
+    string NextDayName,
     int Decimals,
     BestOffer? Pay,
     BestOffer? Get,

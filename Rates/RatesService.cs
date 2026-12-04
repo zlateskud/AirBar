@@ -144,7 +144,7 @@ internal sealed class RatesService
     {
         DateOnly today = Today;
         ratesStore.DeleteDaysBefore(today.AddDays(-HistoryDayCount - 2));
-        for (int dayOffset = -HistoryDayCount - 1; dayOffset <= 1; dayOffset++)
+        for (int dayOffset = -HistoryDayCount - 1; dayOffset <= 3; dayOffset++)
         {
             DateOnly day = today.AddDays(dayOffset);
             if (ratesStore.ReadExchangeDay(day) is { } storedDay)
@@ -199,14 +199,16 @@ internal sealed class RatesService
             hasChanged |= await EnsureOfficialRatesAsync(today);
             hasChanged |= await EnsureOfficialRatesAsync(today.AddDays(-1));
 
-            bool isTomorrowPublished = officialRatesByDay.ContainsKey(today.AddDays(1));
-            bool isTomorrowCheckDue = DateTime.Now.TimeOfDay >= OfficialTomorrowFirstCheck
+            // On a Friday BNM sets Monday's rate; Saturday and Sunday only carry Friday's over.
+            DateOnly nextRateDay = NextRateDay(today);
+            bool isNextRatePublished = officialRatesByDay.ContainsKey(nextRateDay);
+            bool isNextRateCheckDue = (DateTime.Now.TimeOfDay >= OfficialTomorrowFirstCheck || !IsWorkingDay(today))
                 && nowUtc - officialTomorrowCheckedAtUtc >= OfficialTomorrowCheckInterval;
-            if (!isTomorrowPublished && isTomorrowCheckDue)
+            if (!isNextRatePublished && isNextRateCheckDue)
             {
                 officialTomorrowCheckedAtUtc = nowUtc;
-                officialDaysMissing.Remove(today.AddDays(1));
-                hasChanged |= await EnsureOfficialRatesAsync(today.AddDays(1));
+                officialDaysMissing.Remove(nextRateDay);
+                hasChanged |= await EnsureOfficialRatesAsync(nextRateDay);
             }
 
             problemText = null;
@@ -320,14 +322,14 @@ internal sealed class RatesService
     {
         DateOnly today = Today;
         DateOnly yesterday = today.AddDays(-1);
-        DateOnly tomorrow = today.AddDays(1);
+        DateOnly nextRateDay = NextRateDay(today);
         bool isBanksOnly = ratesSettings.IsBanksOnly;
         CurrencyDay? todaySummary = SummarizeDay(today, currency, isBanksOnly);
         CurrencyDay? yesterdaySummary = SummarizeDay(yesterday, currency, isBanksOnly);
         decimal? officialToday = OfficialRate(today, currency);
         decimal? officialYesterday = OfficialRate(yesterday, currency);
-        decimal? officialTomorrow = OfficialRate(tomorrow, currency);
-        string tomorrowLabel = DayLabel(tomorrow);
+        decimal? officialTomorrow = OfficialRate(nextRateDay, currency);
+        string tomorrowLabel = DayLabel(nextRateDay);
         RatesForecast ratesForecast = ForecastFor(currency, today);
 
         var historyPoints = new List<RatesHistoryPoint>();
@@ -368,6 +370,7 @@ internal sealed class RatesService
             updatedAt,
             DayLabel(today),
             tomorrowLabel,
+            NextRateDayName(today),
             RatesForecaster.DecimalsFor(todaySummary?.TypicalBankSell ?? officialToday),
             todaySummary is null ? null : RatesForecaster.DescribeBest(todaySummary.CheapestSellers),
             todaySummary is null ? null : RatesForecaster.DescribeBest(todaySummary.BestBuyers),
@@ -396,12 +399,49 @@ internal sealed class RatesService
     /// <summary>The forecast is about banks' typical rate, so it never depends on the "banks only" choice.</summary>
     private RatesForecast ForecastFor(string currency, DateOnly today) => RatesForecaster.Forecast(
         OfficialRate(today, currency),
-        OfficialRate(today.AddDays(1), currency),
+        OfficialRate(NextRateDay(today), currency),
         SummarizeDay(today, currency, isBanksOnly: false)?.TypicalBankSell,
         SummarizeDay(today.AddDays(-1), currency, isBanksOnly: false)?.TypicalBankSell,
-        DayLabel(today.AddDays(1)));
+        DayLabel(NextRateDay(today)),
+        NextRateDayName(today).ToLowerInvariant());
 
-    /// <summary>Writes down today's forecast for tomorrow (the latest one of the day wins) so it can be judged later.</summary>
+    /// <summary>
+    /// The next day BNM sets a new rate for: tomorrow on Monday to Thursday, Monday from Friday to Sunday.
+    /// BNM works on weekdays only, so a weekend keeps Friday's rate.
+    /// </summary>
+    private static DateOnly NextRateDay(DateOnly day)
+    {
+        DateOnly nextDay = day.AddDays(1);
+        while (!IsWorkingDay(nextDay))
+        {
+            nextDay = nextDay.AddDays(1);
+        }
+
+        return nextDay;
+    }
+
+    /// <summary>The working day before, which the next rate day's moves are measured against.</summary>
+    private static DateOnly PreviousRateDay(DateOnly day)
+    {
+        DateOnly previousDay = day.AddDays(-1);
+        while (!IsWorkingDay(previousDay))
+        {
+            previousDay = previousDay.AddDays(-1);
+        }
+
+        return previousDay;
+    }
+
+    private static bool IsWorkingDay(DateOnly day) => day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
+
+    /// <summary>"Tomorrow", or the weekday's name when the next rate is for after the weekend.</summary>
+    private static string NextRateDayName(DateOnly today)
+    {
+        DateOnly nextRateDay = NextRateDay(today);
+        return nextRateDay == today.AddDays(1) ? "Tomorrow" : nextRateDay.ToString("dddd", LabelCulture);
+    }
+
+    /// <summary>Writes down today's forecast for the next rate day (the latest one of the day wins) so it can be judged later.</summary>
     private void RecordForecasts()
     {
         DateOnly today = Today;
@@ -410,13 +450,13 @@ internal sealed class RatesService
             return;
         }
 
-        DateOnly tomorrow = today.AddDays(1);
+        DateOnly nextRateDay = NextRateDay(today);
         bool hasChanged = false;
         foreach (string currency in Currencies)
         {
             RatesForecast currencyForecast = ForecastFor(currency, today);
-            var recordedForecast = new RecordedForecast(currency, tomorrow, currencyForecast.Direction, currencyForecast.Kind);
-            int recordedIndex = recordedForecasts.FindIndex(earlierForecast => earlierForecast.Currency == currency && earlierForecast.TargetDate == tomorrow);
+            var recordedForecast = new RecordedForecast(currency, nextRateDay, currencyForecast.Direction, currencyForecast.Kind);
+            int recordedIndex = recordedForecasts.FindIndex(earlierForecast => earlierForecast.Currency == currency && earlierForecast.TargetDate == nextRateDay);
             if (recordedIndex < 0)
             {
                 recordedForecasts.Add(recordedForecast);
@@ -447,7 +487,7 @@ internal sealed class RatesService
         foreach (RecordedForecast recordedForecast in judgeableForecasts)
         {
             decimal? targetDayTypical = SummarizeDay(recordedForecast.TargetDate, currency, isBanksOnly: false)?.TypicalBankSell;
-            decimal? dayBeforeTypical = SummarizeDay(recordedForecast.TargetDate.AddDays(-1), currency, isBanksOnly: false)?.TypicalBankSell;
+            decimal? dayBeforeTypical = SummarizeDay(PreviousRateDay(recordedForecast.TargetDate), currency, isBanksOnly: false)?.TypicalBankSell;
             if (targetDayTypical is null || dayBeforeTypical is null || targetDayTypical == dayBeforeTypical)
             {
                 continue;

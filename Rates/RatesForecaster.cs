@@ -84,7 +84,8 @@ internal static class RatesForecaster
         decimal? officialTomorrow,
         decimal? typicalToday,
         decimal? typicalYesterday,
-        string tomorrowLabel)
+        string tomorrowLabel,
+        string nextDayName)
     {
         if (officialToday is > 0 && officialTomorrow is not null)
         {
@@ -113,12 +114,12 @@ internal static class RatesForecaster
                 string moveWord = typicalMove > 0 ? "rose" : "fell";
                 return new RatesForecast(Math.Sign(typicalMove), ForecastKind.Lean, LeanRightPercent,
                     $"A weak hint: banks’ typical rate {moveWord} today, and the next day goes the same way {LeanRightPercent} times in 100. "
-                    + "BNM sets tomorrow’s official rate around 16:00; from then this is right about 3 times in 4.");
+                    + $"BNM sets {nextDayName}’s official rate around 16:00; from then this is right about 3 times in 4.");
             }
         }
 
         return new RatesForecast(0, ForecastKind.None, 0,
-            "No clear lean yet. BNM sets tomorrow’s official rate around 16:00; from then the forecast is right about 3 times in 4.");
+            $"No clear lean yet. BNM sets {nextDayName}’s official rate around 16:00; from then the forecast is right about 3 times in 4.");
     }
 
     public static decimal? Median(IReadOnlyCollection<decimal> rates)

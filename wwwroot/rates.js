@@ -40,6 +40,7 @@ const ratesUi = {
   forecastMeterFill: document.getElementById('forecastMeterFill'),
   officialTomorrow: document.getElementById('officialTomorrow'),
   officialTomorrowValue: document.getElementById('officialTomorrowValue'),
+  officialTomorrowLabel: document.getElementById('officialTomorrowLabel'),
   forecastReason: document.getElementById('forecastReason'),
   forecastScore: document.getElementById('forecastScore'),
   boardRows: document.getElementById('boardRows'),
@@ -207,7 +208,10 @@ function renderForecast(ratesSnapshot) {
   ratesUi.forecastBadge.className = `forecast-badge is-${kind} is-${directionName}`;
   const badgeIconName = direction > 0 ? 'arrowUp' : direction < 0 ? 'arrowDown' : 'equals';
   ratesUi.forecastBadge.innerHTML = iconSvg(badgeIconName, 2.4);
-  ratesUi.forecastDay.textContent = `Tomorrow, ${ratesSnapshot.tomorrowLabel}`;
+  ratesUi.forecastDay.textContent = ratesSnapshot.nextDayName === 'Tomorrow'
+    ? `Tomorrow, ${ratesSnapshot.tomorrowLabel}`
+    : `Next working day, ${ratesSnapshot.tomorrowLabel}`;
+  ratesUi.officialTomorrowLabel.textContent = `BNM set ${ratesSnapshot.nextDayName.toLowerCase()} at`;
   const directionWord = direction > 0 ? 'up' : 'down';
   ratesUi.forecastTitle.textContent = kind === 'likely' ? `Likely ${directionWord}` : kind === 'lean' ? `Leaning ${directionWord}` : 'No clear lean';
 
