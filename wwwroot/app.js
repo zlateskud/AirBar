@@ -163,6 +163,14 @@ function runHostCommand(hostMessage) {
       else postToHost({ type: 'resize', height: BAR_HEIGHT, expanded: false });
       break;
     case 'expand':
+      if (hostMessage.tab && playerState.activeTab !== hostMessage.tab) {
+        playerState.activeTab = hostMessage.tab;
+        savePlayerState();
+        if (isExpanded) {
+          positionTabIndicator();
+          applyTabView();
+        }
+      }
       if (!isExpanded) setExpanded(true);
       else requestPlayerHeight();
       break;

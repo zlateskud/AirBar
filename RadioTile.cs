@@ -270,6 +270,9 @@ internal sealed class RadioTile : ITaskbarTile
 
     public void HandleHostStopped() => equalizerTimer.Stop();
 
+    /// <summary>The dot is on: there are songs the user has not seen in the New tab yet.</summary>
+    public bool HasNewReleases => lastStatus?.NewReleaseCount > 0;
+
     public void UpdateStatus(PlayerStatus playerStatus)
     {
         bool hasVolumeChanged = lastStatus is not null
@@ -351,8 +354,8 @@ internal sealed class RadioTile : ITaskbarTile
         string newReleaseLine = newReleaseCount switch
         {
             0 => string.Empty,
-            1 => "\n1 new song · open the player's New tab",
-            _ => $"\n{newReleaseCount} new songs · open the player's New tab",
+            1 => "\n1 new song · click to see it",
+            _ => $"\n{newReleaseCount} new songs · click to see them",
         };
         string tooltipText = playerStatus is null
             ? "AirBar"

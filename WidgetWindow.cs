@@ -205,7 +205,12 @@ public sealed class WidgetWindow : Window
         }
 
         // The player opens the way it was left: with the station list if the user had it open.
-        PostToPage(new { type = "command", command = isPanelPreferred ? "expand" : "collapse" });
+        // While the tile's dot announces new songs, it opens on the New tab instead, so the dot leads somewhere.
+        bool opensOnNewReleases = radioTile.HasNewReleases;
+        bool opensExpanded = isPanelPreferred || opensOnNewReleases;
+        PostToPage(opensOnNewReleases
+            ? new { type = "command", command = "expand", tab = "releases" }
+            : new { type = "command", command = isPanelPreferred ? "expand" : "collapse", tab = (string?)null });
         lastShownAboveTaskbarUtc = DateTime.UtcNow;
         isPopupShown = true;
         if (!IsVisible)
@@ -220,15 +225,15 @@ public sealed class WidgetWindow : Window
             anchorBounds.Left, anchorBounds.Top, anchorBounds.Right, anchorBounds.Bottom)).WorkingArea;
         double targetScale = taskbarHost.GetDpiScale();
         int popupWidthPixels = (int)Math.Round(Width * targetScale);
-        int popupHeightPixels = (int)Math.Round((isPanelPreferred ? expandedHeight : compactHeight) * targetScale);
+        int popupHeightPixels = (int)Math.Round((opensExpanded ? expandedHeight : compactHeight) * targetScale);
         int edgePixels = (int)Math.Round(4 * targetScale);
         int popupLeftPixels = Math.Clamp(anchorBounds.Left, workAreaPixels.Left + edgePixels,
             Math.Max(workAreaPixels.Left + edgePixels, workAreaPixels.Right - popupWidthPixels - edgePixels));
         int popupTopPixels = workAreaPixels.Bottom - popupHeightPixels - (int)Math.Round(10 * targetScale);
         // Above the taskbar the list always grows up from the bar.
-        isExpanded = isPanelPreferred;
-        isGrowingUp = isPanelPreferred;
-        PostToPage(new { type = "layout", growsUp = isPanelPreferred });
+        isExpanded = opensExpanded;
+        isGrowingUp = opensExpanded;
+        PostToPage(new { type = "layout", growsUp = opensExpanded });
         isApplyingSize = true;
         // Twice: the first move may cross into a monitor with another DPI, and WPF then rescales the window.
         for (int placementPass = 0; placementPass < 2; placementPass++)
@@ -243,7 +248,7 @@ public sealed class WidgetWindow : Window
         {
             // WPF may finish rescaling for the new monitor only now: put the popup back where it belongs.
             NativeMethods.GetWindowRect(windowHandle, out NativeMethods.ScreenRect settledBounds);
-            if (isPopupShown && isExpanded == isPanelPreferred && (settledBounds.Left != popupLeftPixels || settledBounds.Bottom != popupTopPixels + popupHeightPixels))
+            if (isPopupShown && isExpanded == opensExpanded && (settledBounds.Left != popupLeftPixels || settledBounds.Bottom != popupTopPixels + popupHeightPixels))
             {
                 isApplyingSize = true;
                 NativeMethods.MoveWindowAtomically(windowHandle, popupLeftPixels, popupTopPixels, popupWidthPixels, popupHeightPixels);
