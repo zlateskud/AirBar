@@ -11,12 +11,13 @@ namespace AirBar.Rates;
 
 /// <summary>
 /// Today's exchange rate in AirBar's taskbar strip, one office at a time, as on its exchange board:
-///   20.07 [=] · 20.10 [▼.02]   (cumpărare · vânzare: the smaller first, so the bigger one is what a euro costs)
+///   20.07       20.12         (yesterday's two rates, small, each right above today's)
+///   20.07 = · 20.10 ▼.02      (cumpărare · vânzare: the smaller first, so the bigger one is what a euro costs)
 ///   Protanir                    (the best office of the day, or ★ the user's own office)
 /// with the currency and a circle for tomorrow on the right: solid when BNM has set tomorrow's rate,
 /// dashed while it is only a lean, "=" when there is no signal. Both rates always come from the same office,
-/// and each chip is that rate's own change since yesterday: red ▲ up, green ▼ down, grey = the same.
-/// The compact layout drops the chips.
+/// and after each rate comes its own change since yesterday, in colour: red ▲ up, green ▼ down, grey = the same.
+/// The compact layout drops yesterday's row and the changes.
 /// </summary>
 internal sealed class RatesTile : ITaskbarTile
 {
@@ -34,6 +35,9 @@ internal sealed class RatesTile : ITaskbarTile
     private readonly TextBlock buyText;
     private readonly TextBlock separatorText;
     private readonly TextBlock sellText;
+    private readonly TextBlock yesterdayBuyText;
+    private readonly TextBlock yesterdaySellText;
+    private readonly RowDefinition yesterdayRowDefinition;
     private readonly ChangeChip buyChangeChip;
     private readonly ChangeChip sellChangeChip;
     private readonly Path myOfficeStar;
@@ -63,16 +67,33 @@ internal sealed class RatesTile : ITaskbarTile
         sellText = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         buyChangeChip = new ChangeChip();
         sellChangeChip = new ChangeChip();
-        var ratesRow = new StackPanel
+        // Yesterday's two rates sit small right above today's, so the eye compares by looking down.
+        yesterdayBuyText = new TextBlock { FontSize = 8.5, VerticalAlignment = VerticalAlignment.Bottom };
+        yesterdaySellText = new TextBlock { FontSize = 8.5, VerticalAlignment = VerticalAlignment.Bottom };
+        yesterdayRowDefinition = new RowDefinition { Height = new GridLength(YesterdayRowHeightDips) };
+        var ratesRow = new Grid
         {
-            Orientation = Orientation.Horizontal,
-            Height = 17,
-            Children = { buyText, buyChangeChip.View, separatorText, sellText, sellChangeChip.View },
+            RowDefinitions = { yesterdayRowDefinition, new RowDefinition { Height = new GridLength(15) } },
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Auto },
+                new ColumnDefinition { Width = GridLength.Auto },
+                new ColumnDefinition { Width = GridLength.Auto },
+                new ColumnDefinition { Width = GridLength.Auto },
+                new ColumnDefinition { Width = GridLength.Auto },
+            },
         };
+        PlaceInRatesRow(ratesRow, yesterdayBuyText, 0, 0);
+        PlaceInRatesRow(ratesRow, yesterdaySellText, 0, 3);
+        PlaceInRatesRow(ratesRow, buyText, 1, 0);
+        PlaceInRatesRow(ratesRow, buyChangeChip.View, 1, 1);
+        PlaceInRatesRow(ratesRow, separatorText, 1, 2);
+        PlaceInRatesRow(ratesRow, sellText, 1, 3);
+        PlaceInRatesRow(ratesRow, sellChangeChip.View, 1, 4);
 
         myOfficeStar = new Path { Data = StarGeometry, Stretch = Stretch.Uniform, Width = 8, Height = 8, Margin = new Thickness(0, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
         officeText = new TextBlock { FontSize = 9, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-        var officeRow = new DockPanel { Height = 13, LastChildFill = true };
+        var officeRow = new DockPanel { Height = 12, LastChildFill = true };
         DockPanel.SetDock(myOfficeStar, Dock.Left);
         officeRow.Children.Add(myOfficeStar);
         officeRow.Children.Add(officeText);
@@ -131,6 +152,15 @@ internal sealed class RatesTile : ITaskbarTile
 
     public double CompactWidthDips => 118;
 
+    private const double YesterdayRowHeightDips = 10;
+
+    private static void PlaceInRatesRow(Grid ratesRow, UIElement rowElement, int rowIndex, int columnIndex)
+    {
+        Grid.SetRow(rowElement, rowIndex);
+        Grid.SetColumn(rowElement, columnIndex);
+        ratesRow.Children.Add(rowElement);
+    }
+
     public void SetCompact(bool shouldBeCompact)
     {
         isCompact = shouldBeCompact;
@@ -144,6 +174,9 @@ internal sealed class RatesTile : ITaskbarTile
         buyText.Foreground = new SolidColorBrush(palette.Secondary);
         separatorText.Foreground = new SolidColorBrush(Color.FromArgb(0x90, palette.Secondary.R, palette.Secondary.G, palette.Secondary.B));
         sellText.Foreground = new SolidColorBrush(palette.Primary);
+        var yesterdayBrush = new SolidColorBrush(Color.FromArgb(0xB0, palette.Secondary.R, palette.Secondary.G, palette.Secondary.B));
+        yesterdayBuyText.Foreground = yesterdayBrush;
+        yesterdaySellText.Foreground = yesterdayBrush;
         officeText.Foreground = new SolidColorBrush(palette.Secondary);
         myOfficeStar.Fill = new SolidColorBrush(AccentColor);
         currencyText.Foreground = new SolidColorBrush(palette.Secondary);
@@ -174,6 +207,8 @@ internal sealed class RatesTile : ITaskbarTile
             separatorText.Visibility = Visibility.Collapsed;
             buyChangeChip.View.Visibility = Visibility.Collapsed;
             sellChangeChip.View.Visibility = Visibility.Collapsed;
+            yesterdayBuyText.Text = string.Empty;
+            yesterdaySellText.Text = string.Empty;
             officeText.Text = string.Empty;
             myOfficeStar.Visibility = Visibility.Collapsed;
             forecastBadge.Visibility = Visibility.Hidden;
@@ -189,6 +224,10 @@ internal sealed class RatesTile : ITaskbarTile
         // Each rate's own change at this office since yesterday; the cumpărare and vânzare move on their own.
         RenderChangeChip(buyChangeChip, shownOffice.BuyChange, decimals);
         RenderChangeChip(sellChangeChip, shownOffice.SellChange, decimals);
+        bool isYesterdayShown = !isCompact && shownOffice.BuyChange is not null && shownOffice.SellChange is not null;
+        yesterdayRowDefinition.Height = new GridLength(isYesterdayShown ? YesterdayRowHeightDips : 0);
+        yesterdayBuyText.Text = isYesterdayShown ? FormatRate(shownOffice.Buy - shownOffice.BuyChange!.Value, decimals) : string.Empty;
+        yesterdaySellText.Text = isYesterdayShown ? FormatRate(shownOffice.Sell - shownOffice.SellChange!.Value, decimals) : string.Empty;
 
         officeText.Text = shownOffice.Name;
         myOfficeStar.Visibility = ratesSnapshot.IsMyOfficeShown ? Visibility.Visible : Visibility.Collapsed;
@@ -208,9 +247,8 @@ internal sealed class RatesTile : ITaskbarTile
         decimal roundedChange = Math.Round(rateChange.Value, decimals);
         int changeDirection = Math.Sign(roundedChange);
         Color changeColor = DirectionColor(changeDirection);
-        Brush chipBackground = changeDirection == 0
-            ? palette.Tint(0x16)
-            : new SolidColorBrush(Color.FromArgb(palette.IsLight ? (byte)0x24 : (byte)0x33, changeColor.R, changeColor.G, changeColor.B));
+        // Plain coloured text now that yesterday's rate sits above: a pill as well would crowd three rows.
+        Brush chipBackground = Brushes.Transparent;
         Geometry? triangleGeometry = changeDirection > 0 ? TriangleUpGeometry : changeDirection < 0 ? TriangleDownGeometry : null;
         changeChip.Show(triangleGeometry, changeDirection == 0 ? "=" : FormatChange(roundedChange, decimals), changeColor, chipBackground);
     }
@@ -344,7 +382,7 @@ internal sealed class RatesTile : ITaskbarTile
     /// <summary>Icons are drawn on a 16×16 grid; the canvas keeps that box so a flat dash does not stretch.</summary>
     private static Canvas WrapInIconCanvas(Path iconPath) => new() { Width = 16, Height = 16, Children = { iconPath } };
 
-    /// <summary>A small tinted pill after a rate: ▲.02, ▼.02, or = when the rate did not move.</summary>
+    /// <summary>The change after a rate, in its colour: ▲.02, ▼.02, or = when the rate did not move.</summary>
     private sealed class ChangeChip
     {
         private readonly Path triangle;
@@ -359,8 +397,8 @@ internal sealed class RatesTile : ITaskbarTile
             {
                 CornerRadius = new CornerRadius(6.5),
                 Height = 13,
-                Padding = new Thickness(2.5, 0, 3, 0),
-                Margin = new Thickness(2.5, 0, 0, 0),
+                Padding = new Thickness(0),
+                Margin = new Thickness(2.5, 0, 1, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { triangle, amountText } },
             };
