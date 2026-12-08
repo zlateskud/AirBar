@@ -160,6 +160,10 @@ async function refreshReleases() {
   publishStatus();
 }
 
+window.addEventListener('online', () => {
+  if (releaseLoadFailed) refreshReleases();
+});
+
 function loadReleases() {
   const cachedReleases = readStoredJson(RELEASE_CACHE_KEY);
   if (cachedReleases && Array.isArray(cachedReleases.releases)) {

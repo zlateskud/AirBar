@@ -6,6 +6,7 @@ const STATE_STORAGE_KEY = 'radio-widget-state-v1';
 const CATALOG_STORAGE_KEY = 'radio-widget-catalog-v6';
 const CATALOG_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 const NOW_PLAYING_INTERVAL_MS = 20000;
+const STREAM_SLOW_RETRY_MS = 20000;
 const RECORD_STATIONS_URL = 'https://www.radiorecord.ru/api/stations/';
 const RECORD_NOW_PLAYING_URL = 'https://www.radiorecord.ru/api/stations/now/';
 const KISS_STREAMS_URL = 'https://api.kissfm.md/api/v2/streams';
@@ -533,8 +534,11 @@ function handleStreamFailure() {
   streamFailureCount += 1;
   streamUrlIndex += 1;
   if (streamFailureCount > 6) {
-    stopPlayback();
-    showTrackText('Stream unavailable — press play to retry', true);
+    // No internet or the station is down: keep trying slowly rather than giving up, and keep the wish to play,
+    // so the radio starts by itself once the connection is back. Pause stops it.
+    showTrackText(navigator.onLine ? 'Can’t reach the station. Retrying…' : 'No internet. Plays when it’s back…', true);
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(connectStream, STREAM_SLOW_RETRY_MS);
     return;
   }
   setPlaybackStatus('loading');
@@ -607,6 +611,14 @@ ui.radioAudio.addEventListener('error', () => {
   if (ui.radioAudio.getAttribute('src')) handleStreamFailure();
 });
 ui.radioAudio.addEventListener('ended', handleStreamFailure);
+
+window.addEventListener('online', () => {
+  if (!currentStation) loadCatalog();
+  if (wantsPlayback && streamFailureCount > 0) {
+    streamFailureCount = 0;
+    connectStream();
+  }
+});
 
 /* ───────────── media session ───────────── */
 

@@ -209,7 +209,7 @@ public sealed class WidgetWindow : Window
         bool opensOnNewReleases = radioTile.HasNewReleases;
         bool opensExpanded = isPanelPreferred || opensOnNewReleases;
         PostToPage(opensOnNewReleases
-            ? new { type = "command", command = "expand", tab = "releases" }
+            ? new { type = "command", command = "expand", tab = (string?)"releases" }
             : new { type = "command", command = isPanelPreferred ? "expand" : "collapse", tab = (string?)null });
         lastShownAboveTaskbarUtc = DateTime.UtcNow;
         isPopupShown = true;

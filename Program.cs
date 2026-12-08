@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Net.NetworkInformation;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using AirBar.Rates;
 using AirBar.Usage;
@@ -9,6 +11,8 @@ namespace AirBar;
 
 public static class Program
 {
+    private static readonly TimeSpan NetworkSettleDelay = TimeSpan.FromSeconds(5);
+
     [STAThread]
     public static void Main()
     {
@@ -53,6 +57,22 @@ public static class Program
         widgetWindow.Show();
         ratesService.Start();
         claudeUsageService.Start();
+        // Back online (after starting without internet, or a dropped Wi-Fi): refresh now instead of at the next retry.
+        NetworkChange.NetworkAvailabilityChanged += (_, availabilityEventArgs) =>
+        {
+            if (!availabilityEventArgs.IsAvailable)
+            {
+                return;
+            }
+
+            application.Dispatcher.InvokeAsync(async () =>
+            {
+                // Addresses and DNS settle a few seconds after the link comes up.
+                await Task.Delay(NetworkSettleDelay);
+                await ratesService.RefreshNowAsync();
+                await claudeUsageService.RefreshNowAsync();
+            });
+        };
         application.Run();
     }
 

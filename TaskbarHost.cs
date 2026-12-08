@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -174,7 +175,24 @@ internal sealed class TaskbarHost : IDisposable
         return -1;
     }
 
+    /// <summary>
+    /// Runs every 2 seconds, so a failure here must never end the app: when a monitor is unplugged its taskbar
+    /// takes the strip down with it, and while Explorer is still starting Windows may refuse the strip ("access denied").
+    /// Either way the strip is dropped and the next tick attaches it again, to whichever taskbar is there.
+    /// </summary>
     private void Attach()
+    {
+        try
+        {
+            AttachToTaskbar();
+        }
+        catch (Exception attachException) when (attachException is Win32Exception or ObjectDisposedException or InvalidOperationException)
+        {
+            DestroyChild();
+        }
+    }
+
+    private void AttachToTaskbar()
     {
         IntPtr taskbarHandle = NativeMethods.FindTaskbar(IsAttached ? childSource!.Handle : IntPtr.Zero, attachedTaskbarHandle, preferredDisplayName);
         if (taskbarHandle == IntPtr.Zero)
@@ -325,12 +343,14 @@ internal sealed class TaskbarHost : IDisposable
 
     private void DestroyChild()
     {
-        if (childSource is not null)
+        // When its taskbar went away (a monitor unplugged, Explorer restarted), Windows has already destroyed the strip.
+        if (childSource is not null && !childSource.IsDisposed)
         {
             childSource.RootVisual = null;
             childSource.Dispose();
-            childSource = null;
         }
+
+        childSource = null;
 
         attachedTaskbarHandle = IntPtr.Zero;
     }
