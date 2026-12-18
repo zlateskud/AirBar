@@ -70,6 +70,16 @@ To have it start automatically, right-click the widget and choose **Start with W
 | Rates tile: scroll / click | Switch currency / open the details |
 | Hover | Long station names scroll; the tooltip shows the current track |
 
+## iPhone widget
+
+The exchange rate tile also comes as an iPhone widget, made with the free [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) app: [`ios/AirBarRates.js`](ios/AirBarRates.js).
+
+- **Small (home screen):** like the taskbar tile: yesterday's two rates small above today's, each rate's change since yesterday, the office, and BNM's next working day.
+- **Medium:** the same for EUR and USD side by side.
+- **Lock screen:** a box under the clock (rates, yesterday's, BNM's next day) or a line above it.
+
+To install: in Scriptable tap **+**, paste the script and name it *AirBar Rates*. Then long-press the home screen (or the lock screen → Customize), add a Scriptable widget and choose *AirBar Rates* as its script. It shows EUR at the office set in `MY_OFFICE` at the top of the script, marked ★; the widget's *Parameter* takes another currency (`USD`), another office (`EUR; Trust Exchange`, any part of its name) or `best` for the best office of the day. It reads curs.md and bnm.md straight from the phone; iOS refreshes it about every 15–30 minutes.
+
 ## How it works
 
 | Part | What it does |
